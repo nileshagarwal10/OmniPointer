@@ -4,7 +4,7 @@
 html { scroll-behavior:smooth; }
 body { margin:0; font:16px/1.6 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; background:var(--bg); color:var(--fg); }
 a { color:var(--accent2); text-decoration:none; }
-code { background:#0e1422; border:1px solid var(--line); border-radius:5px; padding:1px 6px; font-size:.9em; }
+code { background:#0e1422; border:1px solid var(--line); border-radius:5px; padding:1px 6px; font-size:.9em; overflow-wrap:anywhere; }
 kbd { background:#1b2336; border:1px solid var(--line); border-bottom-width:2px; border-radius:5px; padding:0 6px; font-size:.85em; }
 .muted { color:var(--muted); } .small { font-size:.88rem; }
 
@@ -13,7 +13,7 @@ kbd { background:#1b2336; border:1px solid var(--line); border-bottom-width:2px;
 .logo { display:flex; align-items:center; gap:10px; color:var(--fg); font-weight:700; font-size:1.15rem; }
 .links a { color:var(--muted); margin-left:22px; font-size:.95rem; } .links a:hover { color:var(--fg); }
 
-.hero { display:grid; grid-template-columns:1.1fr 1fr; gap:40px; align-items:center; padding:80px 6vw 60px;
+.hero { display:grid; grid-template-columns:1.1fr 1fr; gap:40px; align-items:center; padding:80px 6vw 60px; overflow:hidden;
         background: radial-gradient(1000px 500px at 80% -10%, rgba(59,130,246,.18), transparent 60%),
                     radial-gradient(800px 400px at 0% 110%, rgba(34,211,238,.10), transparent 60%); }
 .pill { display:inline-block; font-size:.8rem; padding:3px 10px; border:1px solid var(--line); border-radius:20px; color:var(--muted); }
@@ -28,6 +28,7 @@ h1 { font-size:clamp(2rem, 4.5vw, 3.4rem); line-height:1.1; margin:16px 0; }
 .btn.block { display:block; width:100%; margin-top:10px; }
 .btn.disabled { opacity:.45; pointer-events:none; }
 
+.hero-text, .hero-art { min-width:0; }
 .desk { position:relative; height:330px; }
 .scr { position:absolute; border:2px solid #34405c; border-radius:8px; background:linear-gradient(160deg,#1d2840,#121a2c);
        display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:.9rem; box-shadow:0 10px 30px rgba(0,0,0,.35); }
