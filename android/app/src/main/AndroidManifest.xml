@@ -46,6 +46,16 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize|stateHidden" />
 
+        <!-- The desktop app's "Add a phone or TV" opens this over ADB with the Group ID. Callers must hold
+             WRITE_SECURE_SETTINGS: the ADB shell does, ordinary apps can't, so they can't redirect the app. -->
+        <activity
+            android:name=".SetupActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS"
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <!-- Share → OmniPointer: files go to the computer the pointer was on last, text to the clipboard. -->
         <activity
             android:name=".ShareActivity"

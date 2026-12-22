@@ -36,6 +36,8 @@ class Client:
         self.paused = False             # disconnected on purpose: wait for resume()
         self.exit_when_kicked = False   # no way to reconnect by hand (no console): stop instead
         self.paused_hint = ""           # how to reconnect, added to the "disconnected" message
+        self.hub_name = ""              # the hub it last connected to, and that hub's address
+        self.hub_host = ""
         self._stop = False
         self._manual = True             # the next hello comes from a user action, not a retry
         self._wake = asyncio.Event()
@@ -138,6 +140,7 @@ class Client:
             if welcome.get("t") != "welcome":
                 raise AuthError("unexpected reply")
             log.info("Connected to hub '%s' at %s:%s", welcome.get("name"), host, port)
+            self.hub_name, self.hub_host = str(welcome.get("name") or "the hub")[:64], host
             self.connected.set()
             if self.want_controller:
                 ch.send({"t": "request_controller"})

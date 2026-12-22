@@ -97,6 +97,7 @@ class Hub:
         self.kicked = set()       # disconnected from the UI: only a manual reconnect lets them back
         self.adb_port = adb_port
         self.peers = {}           # dev_id -> IP address it joined from
+        self.joined = {}          # dev_id -> when it last (re)joined (loop time)
         self.tv_inputs = {}       # dev_id -> TvInput: every key on a TV, through its ADB debugging
         self.share_clipboard = True
         self.clip = None          # what was copied last, on any device; it follows the pointer
@@ -311,6 +312,7 @@ class Hub:
             self.router.remove_device(dev.id)
         self.clients[dev.id] = ch
         self._last_seen[dev.id] = self.loop.time()
+        self.joined[dev.id] = self.loop.time()
         if peer:
             self.peers[dev.id] = peer[0]
         self.router.add_device(dev, scale_hint=_scale_hint(hello.get("scale")))

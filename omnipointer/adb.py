@@ -1,8 +1,9 @@
-"""Just enough of the ADB protocol to run a command on an Android device over the network.
+"""Just enough of the ADB protocol to run commands on, and install apps onto, an Android device over the
+network.
 
 Fire OS 7.6.6.9+ and 8.1.0.3+ close ADB connections that come from the TV itself, so the TV app can't
 start its keyboard helper any more. The hub is another machine on the network, which adbd still
-accepts (see tvinput.py).
+accepts (see tvinput.py). The desktop app's "Add a phone or TV" uses it too (android_setup.py).
 """
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ import base64
 import logging
 import os
 import struct
+import threading
 from pathlib import Path
 
 from cryptography.hazmat.primitives import hashes, serialization
@@ -25,6 +27,7 @@ MAX_DATA = 256 * 1024
 AUTH_TOKEN, AUTH_SIGNATURE, AUTH_RSAPUBLICKEY = 1, 2, 3
 _HEADER = struct.Struct("<6I")
 _MAX_PACKET = 1 << 20
+_KEY_LOCK = threading.Lock()   # the hub and "Add a phone or TV" may load the key at the same time
 
 
 class AdbError(Exception):
@@ -43,7 +46,11 @@ class AdbKey:
 
     @classmethod
     def load_or_create(cls, path) -> "AdbKey":
-        path = Path(path)
+        with _KEY_LOCK:
+            return cls._load_or_create(Path(path))
+
+    @classmethod
+    def _load_or_create(cls, path: Path) -> "AdbKey":
         try:
             key = serialization.load_pem_private_key(path.read_bytes(), password=None)
             if isinstance(key, rsa.RSAPrivateKey) and key.key_size == 2048:
@@ -132,6 +139,21 @@ class AdbConnection:
             s.close()
             raise AdbError(f"no answer to: {command}") from None
         return out.decode("utf-8", "replace")
+
+    async def install(self, apk: bytes, options: str = "-r -d", timeout=300.0) -> str:
+        """Installs an app by streaming the APK to the package manager (Android 7+). Returns its answer:
+        "Success", or "Failure [REASON]"."""
+        out = bytearray()
+        done = asyncio.get_running_loop().create_future()
+        s = await self.open(f"exec:cmd package install {options} -S {len(apk)}", out.extend,
+                            lambda: done.done() or done.set_result(None))
+        s.write(apk)
+        try:
+            await asyncio.wait_for(done, timeout)
+        except asyncio.TimeoutError:
+            s.close()
+            raise AdbError("the device didn't finish installing the app") from None
+        return out.decode("utf-8", "replace").strip()
 
     def close(self):
         if self.closed:

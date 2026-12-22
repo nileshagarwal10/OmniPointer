@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "omnipointer"
-version = "0.2.7"
+version = "0.3.0"
 description = "Share one mouse & keyboard across Windows, macOS, Linux, Android and Fire TV over Wi-Fi"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -19,7 +19,8 @@ dependencies = [
 omnipointer = "omnipointer.cli:main"
 
 [tool.setuptools]
-packages = ["omnipointer", "omnipointer.platforms", "omnipointer.web"]
+packages = ["omnipointer", "omnipointer.platforms", "omnipointer.web", "omnipointer.assets"]
 
 [tool.setuptools.package-data]
+"omnipointer.assets" = ["*.png"]
 "omnipointer.web" = ["*.html", "*.js", "*.css"]

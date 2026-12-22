@@ -1,0 +1,129 @@
+# Builds OmniPointer.app on a Mac (Apple Silicon), packs it into OmniPointer-macOS.dmg and attaches it to the
+# release. Runs when a release is published; or by hand: Actions → macOS app → Run workflow (any branch), naming
+# the release whose Android app goes inside, and whether to attach the result to it.
+name: macOS app
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to take OmniPointer-Android.apk from (and attach the .dmg to), e.g. v0.3.0"
+        required: true
+      upload:
+        description: "Attach the .dmg to that release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  dmg:
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      UPLOAD: ${{ github.event_name == 'release' || inputs.upload }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Python from python.org (it includes Tk, which the app's window needs)
+        run: |
+          set -euo pipefail
+          for v in $(curl -fsSL https://www.python.org/ftp/python/ | grep -oE '>3\.14\.[0-9]+/' | tr -d '>/' | sort -t. -k3 -nr); do
+            url="https://www.python.org/ftp/python/$v/python-$v-macos11.pkg"
+            if curl -fsIL "$url" > /dev/null; then break; fi
+          done
+          echo "Installing $url"
+          curl -fsSL -o "$RUNNER_TEMP/python.pkg" "$url"
+          sudo installer -pkg "$RUNNER_TEMP/python.pkg" -target /
+          py=/Library/Frameworks/Python.framework/Versions/3.14/bin/python3.14
+          "$py" -c "import sys, tkinter; print(sys.version, 'Tk', tkinter.TkVersion)"
+          "$py" -m venv "$RUNNER_TEMP/venv"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
+      - name: Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install . pyinstaller
+
+      - name: The Android app that ships inside
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern OmniPointer-Android.apk --dir "$RUNNER_TEMP"
+
+      - name: Signing identity (keeps macOS permissions across updates)
+        env:
+          P12: ${{ secrets.MACOS_CERT_P12 }}
+          P12_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${P12:-}" ]; then echo "No MACOS_CERT_P12 secret: signing ad hoc."; exit 0; fi
+          kc="$RUNNER_TEMP/signing.keychain-db"
+          kc_pw="$(uuidgen)"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$kc_pw" "$kc"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "$kc_pw" "$kc"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kc_pw" "$kc" > /dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          # A self-made certificate: trust it for code signing on this throwaway machine so codesign accepts it.
+          security find-certificate -c "OmniPointer Self-Signed" -p "$kc" > "$RUNNER_TEMP/cert.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain \
+            "$RUNNER_TEMP/cert.pem" || echo "::warning::couldn't mark the certificate as trusted"
+          security find-identity -p codesigning "$kc"
+          rm "$RUNNER_TEMP/cert.p12"
+          cp /usr/bin/true "$RUNNER_TEMP/sign-test"
+          if codesign --force --sign "OmniPointer Self-Signed" "$RUNNER_TEMP/sign-test"; then
+            echo "OMP_SIGN_IDENTITY=OmniPointer Self-Signed" >> "$GITHUB_ENV"
+          else
+            echo "::warning::signing with the OmniPointer certificate failed: signing ad hoc"
+          fi
+
+      - name: Build OmniPointer.app
+        run: |
+          set -euo pipefail
+          export OMP_VERSION="${TAG#v}" OMP_APK="$RUNNER_TEMP/OmniPointer-Android.apk"
+          pyinstaller --noconfirm --clean packaging/macos.spec
+          codesign --verify --deep --strict --verbose=2 dist/OmniPointer.app
+          codesign -dvv dist/OmniPointer.app 2>&1 | grep -E "^(Identifier|Authority|Signature)"
+          test -f dist/OmniPointer.app/Contents/Resources/omnipointer/android/OmniPointer-Android.apk \
+            || test -f dist/OmniPointer.app/Contents/Frameworks/omnipointer/android/OmniPointer-Android.apk
+
+      - name: Smoke test (command line, then the window in Join mode, closed with "quit")
+        run: |
+          set -euo pipefail
+          bin=dist/OmniPointer.app/Contents/MacOS/OmniPointer
+          "$bin" --version
+          "$bin" info
+          export OMNIPOINTER_HOME="$RUNNER_TEMP/home"
+          "$bin" join K7QX2-MZP9A &
+          pid=$!
+          sleep 12
+          printf 'quit\n' | nc -w 3 127.0.0.1 47813
+          for i in $(seq 30); do kill -0 "$pid" 2> /dev/null || break; sleep 1; done
+          if kill -0 "$pid" 2> /dev/null; then echo "the app didn't quit"; kill "$pid"; exit 1; fi
+          cat "$OMNIPOINTER_HOME/logs/omnipointer.log"
+          grep -q "joining group K7QX2-MZP9A" "$OMNIPOINTER_HOME/logs/omnipointer.log"
+          grep -q "window closed" "$OMNIPOINTER_HOME/logs/omnipointer.log"
+          ! grep -q "Traceback" "$OMNIPOINTER_HOME/logs/omnipointer.log"
+
+      - name: Disk image
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/dmg"
+          cp -R dist/OmniPointer.app "$RUNNER_TEMP/dmg/"
+          ln -s /Applications "$RUNNER_TEMP/dmg/Applications"
+          hdiutil create -volname OmniPointer -srcfolder "$RUNNER_TEMP/dmg" -ov -format UDZO OmniPointer-macOS.dmg
+          shasum -a 256 OmniPointer-macOS.dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OmniPointer-macOS
+          path: OmniPointer-macOS.dmg
+
+      - name: Attach to the release
+        if: env.UPLOAD == 'true'
+        run: gh release upload "$TAG" OmniPointer-macOS.dmg --clobber --repo "$GITHUB_REPOSITORY"

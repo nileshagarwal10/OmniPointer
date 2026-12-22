@@ -194,20 +194,19 @@ class MainActivity : Activity() {
 
     private fun setupText(): String {
         val ip = A11y.ipAddress(this) ?: "(this device's IP address)"
-        val script = "irm http://10.0.0.18/omnipointer/downloads/setup-android.ps1 | iex"
         return if (tv) {
             "Fire TV can't switch on accessibility services for other apps in its Settings, so do this once " +
-                "from a Windows PC on the same Wi-Fi:\n" +
+                "from a computer on the same Wi-Fi:\n" +
                 "1. Here: Settings → My Fire TV → Developer options → ADB debugging → ON.\n" +
                 "   (No Developer options? Settings → My Fire TV → About → select the device name 7 times.)\n" +
-                "2. On the PC, in PowerShell:\n      $script\n" +
-                "3. When it asks for the address, type:  $ip\n" +
+                "2. On the computer, open the OmniPointer app → Add a phone or TV → Fire TV or Android TV.\n" +
+                "3. Enter this TV's address:  $ip\n" +
                 "4. Choose Allow when this TV asks \"Allow USB debugging?\".\n" +
-                "OmniPointer then turns itself on, also after restarts and updates."
+                "OmniPointer then turns itself on and joins your group, also after restarts and updates."
         } else {
-            "Can't switch it on (blocked or greyed out)? Set it up from a Windows PC instead: connect this phone by " +
-                "USB with USB debugging on (Settings → Developer options), then run in PowerShell:\n      $script\n" +
-                "Wi-Fi address of this phone: $ip"
+            "Can't switch it on (blocked or greyed out)? Set it up from your computer instead: open the OmniPointer " +
+                "app there → Add a phone or TV → Android phone or tablet, and follow the steps (Wireless " +
+                "debugging or a USB cable).\nWi-Fi address of this phone: $ip"
         }
     }
 }

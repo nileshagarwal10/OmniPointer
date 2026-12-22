@@ -1,49 +1,31 @@
 <#
 .SYNOPSIS
   Builds every OmniPointer download into website\downloads and writes manifest.json.
+  (The macOS app is built on a Mac by GitHub Actions: see scripts\release.ps1.)
 .EXAMPLE
   .\scripts\build.ps1 -BaseUrl http://10.0.0.18/omnipointer
 #>
 param(
     [string]$BaseUrl = "http://10.0.0.18/omnipointer",
     [switch]$SkipAndroid,
-    [switch]$SkipExe
+    [switch]$SkipExe,
+    [switch]$SkipMsi
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $out = Join-Path $root "website\downloads"
 $work = Join-Path ([IO.Path]::GetTempPath()) "omnipointer-build"  # outside OneDrive to avoid sync locks
+$tools = Join-Path $env:LOCALAPPDATA "OmniPointer-tools"
 Set-Location $root
 
 $version = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
 Write-Host "Building OmniPointer $version -> $out"
-if (Test-Path $out) { Remove-Item -Recurse -Force $out }
+foreach ($d in $out, $work) { if (Test-Path $d) { Remove-Item -Recurse -Force $d } }
 New-Item -ItemType Directory -Force $out, $work | Out-Null
 
-# 1. Python wheel (macOS / Linux / any OS with Python)
-python -m pip wheel . --no-deps -w $out -q
-if ($LASTEXITCODE) { throw "wheel build failed" }
-$wheel = (Get-ChildItem $out -Filter *.whl | Select-Object -First 1).Name
-
-# 2. Standalone Windows executable
-if (-not $SkipExe) {
-    python -m PyInstaller --noconfirm --clean --onefile --console --name OmniPointer-Windows-x64 `
-        --distpath $out --workpath "$work\pyi" --specpath $work `
-        --add-data "$root\omnipointer\web;omnipointer\web" `
-        --collect-submodules omnipointer `
-        "$root\scripts\entry.py" | Out-Null
-    if ($LASTEXITCODE) { throw "PyInstaller failed" }
-    # Portable folder build: works where policies block DLLs unpacked to %TEMP% by the one-file exe
-    python -m PyInstaller --noconfirm --clean --onedir --console --name OmniPointer `
-        --distpath "$work\portable" --workpath "$work\pyi2" --specpath $work `
-        --add-data "$root\omnipointer\web;omnipointer\web" `
-        --collect-submodules omnipointer `
-        "$root\scripts\entry.py" | Out-Null
-    if ($LASTEXITCODE) { throw "PyInstaller (portable) failed" }
-    Compress-Archive -Path "$work\portable\OmniPointer" -DestinationPath "$out\OmniPointer-Windows-x64-portable.zip" -Force
-}
-
-# 3. Android / Fire TV APK
+# 1. Android / Fire TV APK (first: the desktop app ships it for "Add a phone or TV")
+$apk = Join-Path $work "OmniPointer-Android.apk"
+$built = "android\app\build\outputs\apk\debug\app-debug.apk"
 if (-not $SkipAndroid) {
     Push-Location android
     try {
@@ -52,7 +34,60 @@ if (-not $SkipAndroid) {
         & .\gradlew.bat assembleDebug --no-daemon -q
         if ($LASTEXITCODE) { throw "gradle build failed" }
     } finally { Pop-Location }
-    Copy-Item android\app\build\outputs\apk\debug\app-debug.apk "$out\OmniPointer-Android.apk"
+}
+if (Test-Path $built) {
+    Copy-Item $built $apk
+    Copy-Item $apk "$out\OmniPointer-Android.apk"
+} else {
+    Write-Warning "No Android build found: the desktop app won't include the Android app."
+    $apk = $null
+}
+
+# 2. Python wheel (macOS / Linux / any OS with Python)
+python -m pip wheel . --no-deps -w $out -q
+if ($LASTEXITCODE) { throw "wheel build failed" }
+$wheel = (Get-ChildItem $out -Filter *.whl | Select-Object -First 1).Name
+
+# 3. The Windows app: OmniPointer.exe (window) + OmniPointer.com (command line), as an MSI and a portable zip
+if (-not $SkipExe) {
+    $env:OMP_VERSION = $version
+    $env:OMP_APK = $apk
+    python -m PyInstaller --noconfirm --clean --distpath "$work\dist" --workpath "$work\pyi" "$root\packaging\windows.spec" | Out-Null
+    if ($LASTEXITCODE) { throw "PyInstaller failed" }
+    $app = Join-Path $work "dist\OmniPointer"
+    Move-Item (Join-Path $app "omnipointer-cli.exe") (Join-Path $app "OmniPointer.com")
+    Compress-Archive -Path $app -DestinationPath "$out\OmniPointer-Windows-x64-portable.zip" -Force
+
+    # Single-file command-line build (needs no install; work PCs may block it: it unpacks DLLs to %TEMP%)
+    python -m PyInstaller --noconfirm --clean --onefile --console --name OmniPointer-Windows-x64 `
+        --distpath $out --workpath "$work\pyi1" --specpath $work --icon "$root\packaging\icons\OmniPointer.ico" `
+        --add-data "$root\omnipointer\web;omnipointer\web" --add-data "$root\omnipointer\assets;omnipointer\assets" `
+        --collect-submodules omnipointer --exclude-module omnipointer.platforms.macos `
+        "$root\scripts\entry.py" | Out-Null
+    if ($LASTEXITCODE) { throw "PyInstaller (single file) failed" }
+
+    if (-not $SkipMsi) {
+        $wix = Join-Path $tools "wix314"
+        if (-not (Test-Path "$wix\candle.exe")) {
+            Write-Host "Getting the WiX Toolset (one time)..."
+            New-Item -ItemType Directory -Force $wix | Out-Null
+            Invoke-WebRequest "https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip" `
+                -OutFile "$wix.zip" -UseBasicParsing
+            Expand-Archive "$wix.zip" $wix -Force
+            Remove-Item "$wix.zip"
+        }
+        python scripts\make_wxs_files.py $app "$work\Files.wxs"
+        if ($LASTEXITCODE) { throw "file list for the MSI failed" }
+        $icons = "$root\packaging\icons"
+        & "$wix\candle.exe" -nologo -arch x64 -ext WixUIExtension -out "$work\wixobj\" `
+            "-dVersion=$version" "-dAppDir=$app" "-dIcon=$icons\OmniPointer.ico" "-dBanner=$icons\banner.bmp" `
+            "-dDialog=$icons\dialog.bmp" "-dUrl=$BaseUrl" "$root\packaging\windows\OmniPointer.wxs" "$work\Files.wxs"
+        if ($LASTEXITCODE) { throw "candle failed" }
+        # ICE38/ICE91: files of a per-user app are keyed by the files themselves, which is fine for its own folder.
+        & "$wix\light.exe" -nologo -ext WixUIExtension -cultures:en-us -sice:ICE38 -sice:ICE91 -spdb `
+            -out "$out\OmniPointer-Windows.msi" (Get-ChildItem "$work\wixobj\*.wixobj").FullName
+        if ($LASTEXITCODE) { throw "light failed" }
+    }
 }
 
 # 4. Install scripts (LF line endings, base URL + wheel name baked in)
@@ -75,11 +110,7 @@ if ($LASTEXITCODE -eq 0) {
     Compress-Archive -Path $files.FullName -DestinationPath $zip -Force
 }
 
-# 6. Manifest consumed by the website
-$files = Get-ChildItem $out -File | Sort-Object Name | ForEach-Object {
-    [ordered]@{ name = $_.Name; size = $_.Length; sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() }
-}
-[ordered]@{ version = $version; built = (Get-Date).ToUniversalTime().ToString("o"); files = @($files) } |
-    ConvertTo-Json -Depth 4 | Set-Content "$out\manifest.json" -Encoding utf8
+# 6. Manifest consumed by the website and the installers
+& "$PSScriptRoot\write-manifest.ps1" -Folder $out -Version $version
 Remove-Item -Recurse -Force $work, (Join-Path $root "omnipointer.egg-info") -ErrorAction SilentlyContinue
 Get-ChildItem $out | Format-Table Name, Length -AutoSize | Out-String

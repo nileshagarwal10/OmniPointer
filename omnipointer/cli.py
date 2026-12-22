@@ -17,9 +17,9 @@ LOG_FORMAT = "%(asctime)s %(levelname)-7s %(name)s: %(message)s"
 FILE_LOG_FORMAT = "%(asctime)s.%(msecs)03d %(levelname)-7s %(name)s: %(message)s"
 
 
-def _setup_logging(verbose: bool, to_file: bool):
+def _setup_logging(verbose: bool, to_file: bool, console: bool = True):
     """Console logging, plus a rotating log file for host/join (shared when reporting problems)."""
-    handlers = [logging.StreamHandler()]
+    handlers = [logging.StreamHandler()] if console else []
     path = None
     if to_file:
         try:
@@ -222,12 +222,41 @@ def _interactive() -> list[str]:
     return args
 
 
+def _launched_as_app() -> bool:
+    """Opened like an app (Start menu, Dock, double-click) rather than from a terminal."""
+    if not getattr(sys, "frozen", False):
+        return False
+    if sys.platform == "darwin":
+        return ".app/Contents/MacOS/" in sys.executable
+    return sys.stdout is None   # Windows: the windowed OmniPointer.exe (OmniPointer.com is the console one)
+
+
+def _gui(argv) -> int:
+    """The desktop app's window. `host` / `join [GROUP-ID]` start it in that mode (old shortcuts use them)."""
+    from . import gui
+
+    app_like = _launched_as_app()
+    _setup_logging("-v" in argv or "--verbose" in argv, to_file=True, console=not app_like and sys.stderr is not None)
+    if argv[:1] in (["host"], ["join"]):
+        settings = config.load(gui.SETTINGS)
+        settings.update(mode=argv[0], running=True)
+        if argv[0] == "join" and len(argv) > 1 and not argv[1].startswith("-"):
+            settings["code"] = _format_code(argv[1])
+        config.save(gui.SETTINGS, settings)
+    return gui.main(background="--background" in argv)
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    argv = [a for a in argv if not a.startswith("-psn_")]   # older macOS adds a process serial number
     if argv[:1] == ["--omp-overlay"]:
         from .overlay import _main
         return _main(argv[1] if len(argv) > 1 else "OmniPointer", float(argv[2]) if len(argv) > 2 else 2.5,
                      argv[3:4] == ["small"])
+    if argv[:1] == ["gui"]:
+        return _gui(argv[1:])
+    if _launched_as_app() and (not argv or argv[0] in ("--background", "host", "join")):
+        return _gui(argv)
     if not argv and sys.stdin and sys.stdin.isatty():
         try:
             argv = _interactive()
@@ -270,6 +299,7 @@ def _run(argv):
     sub.add_parser("info", help="show this device's id and displays")
     sub.add_parser("new-code", help="print a fresh random Group ID")
     sub.add_parser("permissions", help="macOS: check and ask for the Accessibility and Input Monitoring permissions")
+    sub.add_parser("gui", help="open the OmniPointer app window (Host / Join, devices, add a phone or TV)")
 
     args = p.parse_args(argv)
     args.log_path = _setup_logging(args.verbose, to_file=args.cmd in ("host", "join"))
