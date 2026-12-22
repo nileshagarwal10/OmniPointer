@@ -32,6 +32,14 @@ irm http://10.0.0.18/omnipointer/downloads/install-windows.ps1 | iex
 This installs to `%LOCALAPPDATA%\Programs\OmniPointer` with Start Menu and Desktop shortcuts. You can also unzip `OmniPointer-Windows-x64-portable.zip` and run `OmniPointer.exe`.
 Only use the single-file `OmniPointer-Windows-x64.exe` on personal PCs. It unpacks DLLs into `%TEMP%`, and Application Control policies on managed PCs block that with the error *"Bad Image … ucrtbase.dll (0xc0e90002)"*.
 
+**macOS** (needs Python 3.10+). In Terminal:
+
+```bash
+curl -fsSL http://10.0.0.18/omnipointer/downloads/install-macos.sh | bash
+```
+
+This installs to `~/.omnipointer` and links the `omnipointer` command into `/usr/local/bin`, or into `~/.local/bin`, which it adds to your PATH in `~/.zprofile` (or your bash profile). Open a new Terminal window to use it. The installer also asks macOS for the permissions described below.
+
 You can also install the Python package:
 
 **Windows / macOS / Linux** (Python 3.10+):
@@ -40,7 +48,7 @@ You can also install the Python package:
 pip install ./OmniPointer            # or: pip install dist/omnipointer-0.1.0-py3-none-any.whl
 ```
 
-* **macOS**: grant **Accessibility** and **Input Monitoring** to your Terminal (or Python) in *System Settings → Privacy & Security*, then restart it.
+* **macOS**: OmniPointer needs **Accessibility** and **Input Monitoring**. The installer, `omnipointer host` and `omnipointer join` ask macOS for them, which adds your Terminal to both lists in *System Settings → Privacy & Security* (an app isn't listed until it asks). Turn Terminal on in both lists, then quit and reopen it. Newer macOS versions call the Accessibility list **Device Control and Data Access**. Run `omnipointer permissions` to check at any time. If Terminal still isn't listed, add it with the **+** button.
 * **Windows**: allow Python through the firewall when asked (Private networks).
 * **Linux (X11)**: joins as a target only (it can receive input but can't share its own mouse). `pynput` is installed automatically.
 

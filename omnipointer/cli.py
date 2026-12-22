@@ -1,4 +1,4 @@
-"""Command line entry point: `omnipointer host | join | info | new-code`."""
+"""Command line entry point: `omnipointer host | join | info | new-code | permissions`."""
 from __future__ import annotations
 
 import argparse
@@ -24,6 +24,20 @@ def _format_code(code: str) -> str:
     return f"{norm[:5]}-{norm[5:]}" if len(norm) == 10 else norm
 
 
+def _mac_permissions_ok() -> bool:
+    """Ask macOS for the permissions OmniPointer needs and explain how to grant any that are missing."""
+    from .platforms.macos import missing_permissions, permissions_help
+
+    missing = missing_permissions(request=True)
+    if missing:
+        print(permissions_help(missing) + "\n", flush=True)
+    return not missing
+
+
+def _uses_mac_input(args) -> bool:
+    return sys.platform == "darwin" and args.backend in (None, "macos")
+
+
 async def _host(args):
     from .hub import Hub
     from .platforms import get_backend
@@ -31,6 +45,8 @@ async def _host(args):
     state = config.load("hub.json")
     code = args.code or state.get("code") or generate_code()
     derive_master(code)  # validate early
+    if _uses_mac_input(args):
+        _mac_permissions_ok()
     hub = Hub(code, port=args.port, ui_port=args.ui_port, ui_bind=args.ui_bind,
               backend=get_backend(args.backend) if args.backend else None)
     await hub.start()
@@ -62,6 +78,8 @@ async def _join(args):
     if args.host:
         saved["host"] = args.host
     config.save("client.json", saved)
+    if _uses_mac_input(args):
+        _mac_permissions_ok()
     client = Client(code, host=args.host or saved.get("host"), port=args.port,
                     backend=get_backend(args.backend) if args.backend else None,
                     want_controller=args.controller)
@@ -82,6 +100,15 @@ def _info(_args):
     for i, m in enumerate(b.monitors()):
         print(f"Display {i}: origin=({m[0]},{m[1]}) size={m[2]}x{m[3]}{'  (primary)' if i == 0 else ''}")
     print(f"Config : {config.config_dir()}")
+
+
+def _permissions():
+    if sys.platform != "darwin":
+        print("No extra permissions are needed on this platform.")
+    elif _mac_permissions_ok():
+        print("✅ Accessibility and Input Monitoring are allowed.")
+    else:
+        sys.exit(1)
 
 
 def _interactive() -> list[str]:
@@ -145,6 +172,7 @@ def _run(argv):
 
     sub.add_parser("info", help="show this device's id and displays")
     sub.add_parser("new-code", help="print a fresh random Group ID")
+    sub.add_parser("permissions", help="macOS: check and ask for the Accessibility and Input Monitoring permissions")
 
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
@@ -155,6 +183,8 @@ def _run(argv):
     if args.cmd == "new-code":
         print(generate_code())
         return
+    if args.cmd == "permissions":
+        return _permissions()
     if getattr(args, "code", None):
         args.code = _format_code(args.code)
     try:

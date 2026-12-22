@@ -10,7 +10,9 @@ import math
 import threading
 import time
 
+import objc
 import Quartz as Q
+from Foundation import NSBundle
 
 from .. import keys as K
 from .base import Backend, EdgeThrottle, edge_side
@@ -46,6 +48,43 @@ def _monitors():
         b = Q.CGDisplayBounds(d)
         out.append((int(b.origin.x), int(b.origin.y), int(b.size.width), int(b.size.height)))
     return out
+
+
+def _ax_trusted(prompt: bool) -> bool:
+    # AXIsProcessTrustedWithOptions isn't wrapped by pyobjc's Quartz package, so load it directly.
+    fn = {}
+    objc.loadBundleFunctions(NSBundle.bundleWithPath_("/System/Library/Frameworks/ApplicationServices.framework"),
+                             fn, [("AXIsProcessTrustedWithOptions", b"Z@")])
+    return bool(fn["AXIsProcessTrustedWithOptions"]({"AXTrustedCheckOptionPrompt": prompt}))
+
+
+def missing_permissions(request: bool = False) -> list[str]:
+    """Names of the privacy permissions that the app running OmniPointer (usually Terminal) still lacks.
+
+    With request=True macOS is asked for each missing one. That shows a system prompt and adds the app to
+    the permission's list in System Settings, which doesn't show an app until it has asked.
+    """
+    missing = []
+    if not _ax_trusted(prompt=request):
+        missing.append("Accessibility")
+    if not Q.CGPreflightListenEventAccess():
+        if request:
+            Q.CGRequestListenEventAccess()
+        missing.append("Input Monitoring")
+    return missing
+
+
+def permissions_help(missing) -> str:
+    where = {"Accessibility": "Accessibility (named “Device Control and Data Access” on newer macOS)",
+             "Input Monitoring": "Input Monitoring"}
+    lists = "\n".join(f"        • {where[name]}" for name in missing)
+    return (f"⚠️  macOS hasn't allowed OmniPointer to use this Mac's mouse and keyboard yet "
+            f"(missing: {', '.join(missing)}).\n"
+            "   1. Click Open System Settings on the macOS prompt, or go to System Settings → Privacy & Security.\n"
+            "      Turn on Terminal (or the app you run OmniPointer from) in:\n"
+            f"{lists}\n"
+            "      If it isn't listed, click + and add it. Terminal is in Applications → Utilities.\n"
+            "   2. Quit Terminal (⌘Q), reopen it and run omnipointer.")
 
 
 class MacBackend(Backend):
@@ -113,8 +152,8 @@ class MacBackend(Backend):
         self._tap = Q.CGEventTapCreate(Q.kCGSessionEventTap, Q.kCGHeadInsertEventTap,
                                        Q.kCGEventTapOptionDefault, mask, self._on_event, None)
         if not self._tap:
-            log.error("Cannot create event tap. Grant Accessibility and Input Monitoring permission "
-                      "(System Settings > Privacy & Security) to this app/terminal, then restart.")
+            log.error("Cannot create event tap: macOS hasn't given this app/terminal the Accessibility and Input "
+                      "Monitoring permissions. Run `omnipointer permissions` for the steps, then restart it.")
             ready.set()
             return
         src = Q.CFMachPortCreateRunLoopSource(None, self._tap, 0)
