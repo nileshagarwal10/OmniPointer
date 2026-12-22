@@ -11,8 +11,8 @@ android {
         applicationId = "com.omnipointer.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "0.2.6"
+        versionCode = 6
+        versionName = "0.2.7"
     }
 
     buildTypes {

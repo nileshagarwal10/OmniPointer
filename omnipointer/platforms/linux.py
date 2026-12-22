@@ -72,3 +72,16 @@ class LinuxBackend(Backend):
             key = None
         if key is not None:
             (self._k.press if down else self._k.release)(key)
+
+    def write_clipboard_text(self, text):
+        """Paste works here; copying on Linux isn't watched yet."""
+        import os
+        import shutil
+        import subprocess
+        tools = [["wl-copy"]] if os.environ.get("WAYLAND_DISPLAY") else []
+        tools += [["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"]]
+        for cmd in tools:
+            if shutil.which(cmd[0]):
+                subprocess.run(cmd, input=text.encode(), check=True, timeout=5)
+                return None
+        raise NotImplementedError("install xclip, xsel or wl-clipboard to paste text copied on other devices")

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "omnipointer"
-version = "0.2.6"
+version = "0.2.7"
 description = "Share one mouse & keyboard across Windows, macOS, Linux, Android and Fire TV over Wi-Fi"
 readme = "README.md"
 requires-python = ">=3.10"

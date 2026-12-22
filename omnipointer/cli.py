@@ -226,7 +226,8 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["--omp-overlay"]:
         from .overlay import _main
-        return _main(argv[1] if len(argv) > 1 else "OmniPointer", float(argv[2]) if len(argv) > 2 else 2.5)
+        return _main(argv[1] if len(argv) > 1 else "OmniPointer", float(argv[2]) if len(argv) > 2 else 2.5,
+                     argv[3:4] == ["small"])
     if not argv and sys.stdin and sys.stdin.isatty():
         try:
             argv = _interactive()

@@ -98,6 +98,17 @@ To rebuild it: `cd android && gradlew assembleDebug` (needs JDK 17 and the Andro
 
 Screen previews: Windows sends a picture of each monitor (black while the PC is locked). Android 11+ and Fire TV with all keyboard keys enabled send theirs. A Mac sends one only if Terminal has the *Screen Recording* permission; OmniPointer never asks for it.
 
+### Copy & paste and files
+
+* **Copy on one device, paste on another.** The clipboard follows the pointer: when it arrives on a device, the hub first hands that device whatever was copied last, on any device. So Ctrl+C on the PC, move to the Mac, ⌘V.
+  * **Text** works on every device. On Android 10+ phones, Android doesn't tell apps about copies made elsewhere, so text copied with OmniPointer's keyboard (Ctrl+C / Ctrl+X in a text field) or shared to OmniPointer is sent. Fire TV reports every copy.
+  * **Files and folders** copied in Explorer or Finder follow the pointer to the next Windows or Mac computer, up to 100 MB. Paste them there with Ctrl+V / ⌘V. They wait in `~/.omnipointer/clipboard` until then (the last 5 copies are kept). If you copy something else before they've arrived, the newer copy wins.
+  * What password managers copy (marked *ExcludeClipboardContentFromMonitorProcessing* on Windows, *concealed* on Mac, *sensitive* on Android) is never shared.
+  * Turn it off with **Share clipboard** in the layout page. Nothing copied leaves a device while it's off.
+* **Send files to any device**: drop files or folders on its screen (or card) in the layout page. They arrive in that device's **Downloads › OmniPointer** folder, and the device shows a notice. On a Fire TV the hub lets the app write there through ADB; until the app restarts once, files go to the app's own folder instead.
+* **From a phone**: in any app, **Share → OmniPointer** sends photos and files to the computer the pointer was on last, and shared text goes to the clipboard.
+* Linux receives text (with `xclip`, `xsel` or `wl-clipboard` installed) and files, but copies made on Linux aren't shared yet. Images on the clipboard aren't shared yet.
+
 ### On Android / Fire TV the shared mouse does
 
 | Input | Action |
@@ -116,6 +127,7 @@ Phones can also be the **controller**: **"Use this phone as trackpad & keyboard"
 
 * Joining needs the Group ID. Keys are derived with PBKDF2-SHA256 (200k iterations), each session gets its own keys, and every frame is encrypted with **AES-256-GCM** using per-direction counters (replay protection). LAN discovery only broadcasts a hash of the key.
 * The layout page listens on `127.0.0.1` only and needs the random token in the printed URL.
+* Copied text and files go through the hub, encrypted like everything else, and only to the device the pointer moves to. Password managers' copies are never shared.
 * Use a private Group ID (`omnipointer new-code`). Anyone who knows it can join your group and send input.
 
 ## Ports
@@ -153,14 +165,16 @@ Layout of the code:
 
 * `omnipointer/layout.py`: the screen geometry and routing state machine (pure logic, fully unit-tested)
 * `omnipointer/hub.py`, `client.py`, `agent.py`: networking and device roles
+* `omnipointer/files.py`: file transfers (chunked, flow-controlled, mirrored in `android/.../Transfers.kt`)
+* `omnipointer/adb.py`, `tvinput.py`: the hub's ADB link that gives Fire TVs every key
 * `omnipointer/crypto.py`: wire protocol (mirrored in `android/.../Crypto.kt`)
-* `omnipointer/platforms/`: Windows (low-level hooks + SendInput via ctypes), macOS (Quartz event tap), Linux (pynput), fake
+* `omnipointer/platforms/`: Windows (low-level hooks + SendInput via ctypes, clipboard in `winclip.py`), macOS (Quartz event tap, NSPasteboard), Linux (pynput), fake
 * `omnipointer/web/`: the drag-and-drop layout page
 * `android/`: Android / Fire TV app (Kotlin; accessibility service plus trackpad)
 
 ## Known limitations
 
-* No clipboard or file sharing yet.
+* The clipboard shares text and files, not images. Copied files follow the pointer between Windows and Mac computers only (phones and TVs get files dropped on them in the layout page). There's no dragging files across screens yet.
 * The secure desktop (UAC prompts, the Windows lock screen) and the macOS login window can't receive injected input. This is an OS restriction.
 * Android has no public API to inject a real mouse, so clicks are tap gestures and typing goes through accessibility. Some apps and games ignore these.
 * Android and Fire TV can't be the **hub**. A phone can be the **controller** through the trackpad screen. Fire TV is a target only.

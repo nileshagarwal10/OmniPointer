@@ -95,6 +95,10 @@
 
     # Lets the app switch its own service on again after reboots/updates (needs the manifest entry).
     Invoke-Adb -s $serial shell pm grant $pkg android.permission.WRITE_SECURE_SETTINGS | Out-Null
+    # Android 9 and older (Fire OS 7): received files go to Download/OmniPointer. Android 9 only lets the app
+    # write there if it may also read. Newer Android ignores both.
+    Invoke-Adb -s $serial shell pm grant $pkg android.permission.READ_EXTERNAL_STORAGE | Out-Null
+    Invoke-Adb -s $serial shell pm grant $pkg android.permission.WRITE_EXTERNAL_STORAGE | Out-Null
     $current = Invoke-Adb -s $serial shell settings get secure enabled_accessibility_services
     if ($current -notmatch [regex]::Escape($service) -and $current -notmatch [regex]::Escape("$pkg/.OmniAccessibilityService")) {
         $value = if (-not $current -or $current -eq "null") { $service } else { "${current}:$service" }

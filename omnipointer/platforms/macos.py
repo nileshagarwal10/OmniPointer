@@ -136,6 +136,47 @@ class MacBackend(Backend):
             out.append(bytes(data))
         return out
 
+    # ---------------------------------------------------------- clipboard
+    # Password managers mark what they copy as concealed or transient (nspasteboard.org): never shared.
+    _PRIVATE = ("org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType")
+
+    @staticmethod
+    def _pasteboard():
+        from AppKit import NSPasteboard
+        return NSPasteboard.generalPasteboard()
+
+    def clipboard_seq(self):
+        try:
+            return int(self._pasteboard().changeCount())
+        except Exception:
+            return None
+
+    def read_clipboard(self):
+        from AppKit import NSPasteboardTypeString, NSPasteboardURLReadingFileURLsOnlyKey, NSURL
+        pb = self._pasteboard()
+        if any(t in self._PRIVATE for t in (pb.types() or [])):
+            return None
+        urls = pb.readObjectsForClasses_options_([NSURL], {NSPasteboardURLReadingFileURLsOnlyKey: True}) or []
+        files = [str(u.path()) for u in urls if u.path()]
+        if files:
+            return {"files": files}
+        text = pb.stringForType_(NSPasteboardTypeString)
+        return {"text": str(text)} if text else None
+
+    def write_clipboard_text(self, text):
+        from AppKit import NSPasteboardTypeString
+        pb = self._pasteboard()
+        pb.clearContents()
+        pb.setString_forType_(text, NSPasteboardTypeString)
+        return int(pb.changeCount())
+
+    def write_clipboard_files(self, paths):
+        from AppKit import NSURL
+        pb = self._pasteboard()
+        pb.clearContents()
+        pb.writeObjects_([NSURL.fileURLWithPath_(str(p)) for p in paths])
+        return int(pb.changeCount())
+
     # ------------------------------------------------------------ capture
     def start_capture(self, callback):
         self._cb = callback

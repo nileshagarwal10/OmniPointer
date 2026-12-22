@@ -10,6 +10,27 @@ class FakeBackend(Backend):
         super().__init__()
         self._monitors = monitors or [(0, 0, 1920, 1080)]
         self.calls = []
+        self.clip = None          # what's on this fake device's clipboard: {"text": ...} or {"files": [...]}
+        self.clip_private = False
+        self._clip_seq = 0
+
+    def clipboard_seq(self):
+        return self._clip_seq
+
+    def read_clipboard(self):
+        return None if self.clip_private else self.clip
+
+    def write_clipboard_text(self, text):
+        return self.copy({"text": text})
+
+    def write_clipboard_files(self, paths):
+        return self.copy({"files": [str(p) for p in paths]})
+
+    def copy(self, clip, private=False) -> int:
+        """Simulate the user copying something on this device."""
+        self.clip, self.clip_private = clip, private
+        self._clip_seq += 1
+        return self._clip_seq
 
     @property
     def callback(self):

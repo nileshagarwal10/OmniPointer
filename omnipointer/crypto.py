@@ -8,6 +8,7 @@ Wire format (language neutral, mirrored by the Android app):
   4. frames: 4-byte big-endian length + AES-256-GCM(JSON), nonce = 4 zero bytes + 8-byte
      big-endian per-direction counter starting at 0 (gives replay/reorder protection).
 """
+import asyncio
 import hashlib
 import hmac
 import json
@@ -22,6 +23,7 @@ MAGIC = b"OMP1"
 SALT = b"omnipointer/v1"
 ITERATIONS = 200_000
 MAX_FRAME = 1 << 20
+CLOSE_GRACE = 3.0   # seconds a closed connection may still spend sending what's queued
 _ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789"
 
 
@@ -85,11 +87,11 @@ class SecureChannel:
             self.close()
 
     async def recv(self):
-        hdr = await self.reader.readexactly(4)
+        hdr = await self._read(4)
         (n,) = struct.unpack(">I", hdr)
         if n > MAX_FRAME:
             raise AuthError("frame too large")
-        ct = await self.reader.readexactly(n)
+        ct = await self._read(n)
         try:
             pt = self._recv.decrypt(self._nonce(self._recv_ctr), ct, None)
         except InvalidTag as e:
@@ -97,13 +99,34 @@ class SecureChannel:
         self._recv_ctr += 1
         return json.loads(pt)
 
+    async def _read(self, n: int) -> bytes:
+        """n bytes. Not StreamReader.readexactly(): when the connection is reset right after part of a frame
+        arrives, that misses the error and waits for the rest of the frame forever."""
+        data = bytearray()
+        while len(data) < n:
+            chunk = await self.reader.read(n - len(data))
+            if not chunk:
+                raise asyncio.IncompleteReadError(bytes(data), n)
+            data += chunk
+        return bytes(data)
+
     def close(self):
         if not self.closed:
             self.closed = True
             try:
                 self.writer.close()
+                # Closing sends what's still queued (a file transfer, say) and stops reading. If the other end
+                # has stopped reading too, that never ends: cut the connection off after a moment.
+                asyncio.get_running_loop().call_later(CLOSE_GRACE, _abort, self.writer.transport)
             except Exception:
                 pass
+
+
+def _abort(transport):
+    try:
+        transport.abort()
+    except Exception:
+        pass   # it finished closing by itself meanwhile (older Pythons can raise for that)
 
 
 async def _read_hello(reader) -> bytes:

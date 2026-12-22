@@ -58,3 +58,10 @@ aside h2 { font-size:13px; text-transform:uppercase; color:var(--muted); letter-
 .card .keys { color:#79c0ff; margin-top:-4px; }
 .card .hint { color:var(--muted); font-size:11px; margin:-2px 0 0 94px; }
 .help { color:var(--muted); padding-left:18px; } .help code { color:var(--fg); }
+.screen.drop, .card.drop { border-color:var(--accent) !important; box-shadow:0 0 0 3px var(--accent), 0 0 18px rgba(31,111,235,.6); }
+.help-line { color:var(--muted); font-size:12px; margin:0 0 8px; }
+.xfer { font-size:12px; margin:8px 0; }
+.xfer .bar { height:4px; background:#21262d; border-radius:2px; margin-top:4px; overflow:hidden; }
+.xfer .bar i { display:block; height:100%; background:var(--accent); transition:width .2s; }
+.xfer.done .bar i { background:var(--act); }
+.xfer.failed { color:var(--bad); } .xfer.failed .bar i { background:var(--bad); }

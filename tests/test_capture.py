@@ -3,6 +3,7 @@ import sys
 import types
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 from omnipointer.hotkeys import HotkeyMatcher
 from omnipointer.platforms.fake import FakeBackend
@@ -289,6 +290,67 @@ class MacTapTests(unittest.TestCase):
         self.tap(q.kCGEventLeftMouseUp, x=1439, y=10)
         self.tap(q.kCGEventMouseMoved, x=1439, y=10)
         self.assertEqual(self.events, [{"t": "edge", "side": "right", "x": 1439, "y": 10}])
+
+    def test_clipboard_text_files_and_password_manager_copies(self):
+        pb = _FakePasteboard()
+        appkit = types.ModuleType("AppKit")
+        appkit.NSPasteboard = SimpleNamespace(generalPasteboard=lambda: pb)
+        appkit.NSPasteboardTypeString = "public.utf8-plain-text"
+        appkit.NSPasteboardURLReadingFileURLsOnlyKey = "NSPasteboardURLReadingFileURLsOnlyKey"
+        appkit.NSURL = _FakeURL
+        with mock.patch.dict(sys.modules, {"AppKit": appkit}):
+            self.assertEqual(self.b.write_clipboard_text("hello"), self.b.clipboard_seq())
+            self.assertEqual(self.b.read_clipboard(), {"text": "hello"})
+            seq = self.b.write_clipboard_files(["/Users/me/Downloads/a.pdf"])
+            self.assertEqual((seq, self.b.read_clipboard()), (2, {"files": ["/Users/me/Downloads/a.pdf"]}))
+            pb.clearContents()
+            pb.setString_forType_("hunter2", "public.utf8-plain-text")
+            pb.setString_forType_("", "org.nspasteboard.ConcealedType")   # how password managers mark it
+            self.assertIsNone(self.b.read_clipboard())
+
+
+class _FakeURL:
+    def __init__(self, path):
+        self._path = path
+
+    @classmethod
+    def fileURLWithPath_(cls, path):
+        return cls(path)
+
+    def path(self):
+        return self._path
+
+
+class _FakePasteboard:
+    """NSPasteboard as the backend uses it: clearContents() bumps changeCount, like the real one."""
+
+    def __init__(self):
+        self.items, self.urls, self.count = {}, [], 0
+
+    def changeCount(self):
+        return self.count
+
+    def types(self):
+        return list(self.items) + (["public.file-url"] if self.urls else [])
+
+    def clearContents(self):
+        self.items, self.urls = {}, []
+        self.count += 1
+        return self.count
+
+    def setString_forType_(self, s, t):
+        self.items[t] = s
+        return True
+
+    def writeObjects_(self, objs):
+        self.urls = list(objs)
+        return True
+
+    def stringForType_(self, t):
+        return self.items.get(t)
+
+    def readObjectsForClasses_options_(self, classes, options):
+        return list(self.urls)
 
 
 if __name__ == "__main__":

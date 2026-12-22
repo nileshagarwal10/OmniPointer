@@ -22,6 +22,7 @@
         <span>Drag screens to match how they sit on your desk. Edges snap together, and blue lines show where the pointer crosses.</span>
         <span class="spacer"></span>
         <label class="toggle" title="Show a live picture of each screen (refreshed every few seconds while this page is open)"><input type="checkbox" id="previews"> Screen previews</label>
+        <label class="toggle" title="Copy on one device, paste on the device the pointer moves to: text everywhere, files between computers (up to 100 MB). Passwords copied from password managers are never shared."><input type="checkbox" id="clipboard"> Share clipboard</label>
         <button id="identify-all">Identify all</button>
         <button id="arrange">Auto-arrange</button>
       </div>
@@ -38,12 +39,15 @@
           <span class="os">Windows</span> <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F1</kbd> or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> &nbsp;·&nbsp;
           <span class="os">Mac</span> <kbd>⌃ Control</kbd>+<kbd>⌥ Option</kbd>+<kbd>F1</kbd> or <kbd>⌃</kbd>+<kbd>⌥</kbd>+<kbd>⇧</kbd>+<kbd>Q</kbd></div>
         <div><b>Jump to screen #N</b> (number in the corner) &nbsp; <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F2</kbd> … <kbd>F9</kbd> &nbsp;(Mac: <kbd>⌃</kbd>+<kbd>⌥</kbd>+<kbd>F2</kbd> …)</div>
+        <div><b>Copy &amp; paste</b> &nbsp; copy on one device, move the pointer, paste: text everywhere, files between computers &nbsp;·&nbsp; <b>Send files</b> &nbsp; drop them on a screen here</div>
       </div>
     </section>
 
     <aside>
       <h2>Devices</h2>
       <div id="devices"></div>
+      <h2>Files</h2>
+      <div id="transfers"><p class="help-line">Drop files or folders on a screen to send them to that device (they go to its Downloads › OmniPointer folder). Files copied on a computer follow the pointer to the next computer, ready to paste.</p></div>
       <h2>Add a device</h2>
       <ol class="help">
         <li>Install OmniPointer on the device (same Wi-Fi).</li>

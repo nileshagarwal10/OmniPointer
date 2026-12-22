@@ -154,6 +154,13 @@ class TvInput:
             self._conn = await AdbConnection.connect(self.host, self.port, key, self.name, may_ask=may_ask,
                                                      on_prompt=lambda: self._set("asking", PROMPT))
             apk = _apk_path(await self._conn.shell(f"pm path {PACKAGE}"))
+            # Fire OS 7 / Android 9: lets the app save received files in Download/OmniPointer. It needs both:
+            # without READ, Android 9 gives the app no access to shared storage even with WRITE.
+            for perm in ("READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"):
+                try:
+                    await self._conn.shell(f"pm grant {PACKAGE} android.permission.{perm}")
+                except AdbError:
+                    pass
             self._started = loop.create_future()
             self._stream = await self._conn.open(
                 f"shell:CLASSPATH={apk} exec app_process /system/bin --nice-name=omnipointer-input {HELPER}",

@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 import socket
+import struct
 import tempfile
 import unittest
 import urllib.error
@@ -11,7 +12,8 @@ from unittest import mock
 os.environ["OMNIPOINTER_HOME"] = tempfile.mkdtemp(prefix="omp-test-")
 
 from omnipointer.client import Client  # noqa: E402
-from omnipointer.crypto import AuthError, client_handshake, derive_master, generate_code, server_handshake  # noqa: E402
+from omnipointer.crypto import (AuthError, SecureChannel, client_handshake, derive_master,  # noqa: E402
+                                generate_code, server_handshake)
 from omnipointer.hub import Hub  # noqa: E402
 from omnipointer.platforms.fake import FakeBackend  # noqa: E402
 
@@ -64,6 +66,17 @@ class CryptoTests(unittest.IsolatedAsyncioTestCase):
         c = generate_code()
         self.assertRegex(c, r"^[A-Z2-9]{5}-[A-Z2-9]{5}$")
         self.assertEqual(derive_master(c), derive_master(c.lower().replace("-", " ")))
+
+    async def test_a_reset_while_a_frame_is_arriving_ends_recv(self):
+        reader = asyncio.StreamReader()
+        ch = SecureChannel(reader, None, bytes(32), bytes(32))
+        receiving = asyncio.create_task(ch.recv())
+        reader.feed_data(struct.pack(">I", 1000) + b"x" * 10)   # a big frame starts arriving
+        await asyncio.sleep(0)
+        reader.feed_data(b"y" * 10)                    # more of it wakes recv() up...
+        reader.set_exception(ConnectionResetError())   # ...and the link is reset before recv() runs again
+        with self.assertRaises(ConnectionResetError):
+            await asyncio.wait_for(receiving, 2)
 
 
 class EndToEndTests(unittest.IsolatedAsyncioTestCase):

@@ -127,6 +127,7 @@ class MainActivity : Activity() {
                 "4. Drag this screen next to your computer's screen in the layout page, then move the mouse across.\n\n" +
                 "Mouse: left click = tap, hold = long-press, drag = swipe, wheel = scroll, right click = Back, middle = Home.\n" +
                 "Keys: type into text fields, arrows move focus (TV), Esc = Back, media/volume keys work.\n" +
+                "Copy & paste: copy on one device, move the pointer here, paste. Share → OmniPointer sends files to your computer; files sent here go to Download/OmniPointer.\n" +
                 "TV: after \"Enable all keyboard keys\", every key works like a USB keyboard (arrows, Enter = OK, Esc = Back, Menu)."
         ))
         setContentView(ScrollView(this).apply { addView(root, MATCH_PARENT, WRAP_CONTENT) })

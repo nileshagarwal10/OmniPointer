@@ -11,6 +11,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
 
+from . import files as F
+
 log = logging.getLogger("omnipointer.ui")
 
 WEB_DIR = Path(__file__).with_name("web")
@@ -53,6 +55,25 @@ class WebUI:
                 token = self.headers.get("X-OMP-Token", "")
                 return hmac.compare_digest(token, hub.ui_token)
 
+            def _length(self):
+                try:
+                    return int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    return -1
+
+            def _drain(self, n):
+                """Reads and drops n bytes of request body nobody wants, before an error reply: a connection
+                closed with unread data is reset, and the browser loses the reply ("Failed to fetch")."""
+                if not 0 <= n <= F.SEND_MAX:
+                    self.close_connection = True   # not worth reading
+                    return
+                while n > 0:
+                    chunk = self.rfile.read(min(n, 1 << 20))
+                    if not chunk:
+                        self.close_connection = True
+                        return
+                    n -= len(chunk)
+
             def do_GET(self):
                 path, _, query = self.path.partition("?")
                 if path in _STATIC:
@@ -88,13 +109,16 @@ class WebUI:
 
             def do_POST(self):
                 if not self._authorized():
+                    self._drain(self._length())
                     return self._json(401, {"error": "missing or invalid token"})
+                path, _, query = self.path.partition("?")
+                if path == "/api/upload":
+                    return self._upload(parse_qs(query))
                 try:
                     n = int(self.headers.get("Content-Length", "0"))
                     body = json.loads(self.rfile.read(min(n, 1 << 20)) or b"{}")
                 except ValueError:
                     return self._json(400, {"error": "bad json"})
-                path = self.path.split("?", 1)[0]
                 try:
                     if path == "/api/layout":
                         call(hub.ui_set_layout, body.get("devices", []))
@@ -110,11 +134,48 @@ class WebUI:
                         call(hub.ui_disconnect, body.get("id"))
                     elif path == "/api/keys":
                         call(hub.ui_keys, body.get("id"))
+                    elif path == "/api/send":
+                        call(hub.ui_send, body.get("id"), body.get("batch"))
+                    elif path == "/api/options":
+                        call(hub.ui_options, body)
                     else:
                         return self._json(404, {"error": "not found"})
-                except ValueError as e:
+                except (ValueError, OSError) as e:
                     return self._json(400, {"error": str(e)})
                 self._json(200, call(hub.ui_state))
+
+            def _upload(self, q):
+                """One file dropped on a device in the layout page: the raw body, saved until /api/send."""
+                n = self._length() if "Content-Length" in self.headers else -1
+                try:
+                    if not 0 <= n <= F.SEND_MAX:
+                        raise ValueError(f"files of up to {F.SEND_MAX // 2 ** 30} GB can be sent")
+                    dest = hub.upload_path(q.get("b", [""])[0], q.get("name", [""])[0])
+                except (ValueError, OSError) as e:
+                    self._drain(n)
+                    return self._json(400, {"error": str(e)})
+                left = n
+                failed = False
+                try:
+                    with open(dest, "wb") as f:
+                        while left:
+                            chunk = self.rfile.read(min(left, 1 << 20))
+                            if not chunk:
+                                break
+                            left -= len(chunk)
+                            f.write(chunk)
+                except OSError as e:
+                    log.warning("upload failed: %s", e)
+                    failed = True
+                    self._drain(left)
+                if failed or left:
+                    try:
+                        dest.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    self.close_connection = True
+                    return self._json(400, {"error": "the upload didn't finish"})
+                self._json(200, {"ok": True})
 
         self.httpd = ThreadingHTTPServer((self.bind, self.port), Handler)
         self.httpd.daemon_threads = True

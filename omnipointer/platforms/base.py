@@ -100,6 +100,24 @@ class Backend:
         """Small images of each screen (same order as monitors()) for the layout page, or []."""
         return []
 
+    # -------------------------------------------------------- clipboard
+    def clipboard_seq(self):
+        """A value that changes whenever the clipboard does, or None if this platform can't watch it."""
+        return None
+
+    def read_clipboard(self) -> dict | None:
+        """{"text": ...} or {"files": [paths]}; None when empty, unsupported, or marked private by a
+        password manager."""
+        return None
+
+    def write_clipboard_text(self, text: str):
+        """Puts text on the clipboard and returns clipboard_seq() right after."""
+        raise NotImplementedError("no clipboard on this platform")
+
+    def write_clipboard_files(self, paths: list[str]):
+        """Puts files on the clipboard the way the file manager copies them; returns clipboard_seq()."""
+        raise NotImplementedError("can't put files on the clipboard on this platform")
+
     # ---------------------------------------------------------- capture
     def start_capture(self, callback) -> None:
         raise NotImplementedError("input capture not supported on this platform")

@@ -80,6 +80,7 @@ class OmniAccessibilityService : AccessibilityService() {
         else registerReceiver(screenReceiver, filter)
         OmniHub.connectIfConfigured(this)
         OmniHub.reportStatus(this)
+        ClipSync.watch(this)
         if (packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) KeyInjector.start(this, asked = false)
     }
 
@@ -387,8 +388,11 @@ class OmniAccessibilityService : AccessibilityService() {
     private fun shortcut(k: String, focus: AccessibilityNodeInfo?) {
         val node = focus ?: return
         when (k) {
-            "c" -> node.performAction(AccessibilityNodeInfo.ACTION_COPY)
-            "x" -> node.performAction(AccessibilityNodeInfo.ACTION_CUT)
+            "c", "x" -> {
+                // Android 10+ doesn't tell background apps about copies, so send the selection to the hub now.
+                selection(node)?.let { ClipSync.copied(it) }
+                node.performAction(if (k == "c") AccessibilityNodeInfo.ACTION_COPY else AccessibilityNodeInfo.ACTION_CUT)
+            }
             "v" -> node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
             "a" -> {
                 val len = node.text?.length ?: 0
@@ -398,6 +402,15 @@ class OmniAccessibilityService : AccessibilityService() {
                 })
             }
         }
+    }
+
+    /** The selected text of a text field, unless it's a password. */
+    private fun selection(node: AccessibilityNodeInfo): String? {
+        if (node.isPassword) return null
+        val text = node.text?.toString() ?: return null
+        val s = node.textSelectionStart.coerceIn(0, text.length)
+        val e = node.textSelectionEnd.coerceIn(0, text.length)
+        return if (node.textSelectionStart < 0 || s == e) null else text.substring(min(s, e), max(s, e))
     }
 
     /** D-pad style focus movement (Fire TV / Android TV). */

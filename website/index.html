@@ -22,7 +22,7 @@
 
   <header class="hero">
     <div class="hero-text">
-      <span class="pill" id="version-pill">v0.2.6</span>
+      <span class="pill" id="version-pill">v0.2.7</span>
       <h1>One mouse. One keyboard.<br><span class="grad">Every screen you own.</span></h1>
       <p class="lead">Push the pointer past the edge of your PC and it lands on your MacBook, phone, or Fire TV, and the keyboard follows it. It works like Mouse Without Borders, across platforms, over your Wi-Fi.</p>
       <div class="cta">
@@ -127,6 +127,7 @@
       <div class="card"><h3>🔁 Any device can lead</h3><p>Any Windows, Mac or Linux machine can be the hub. Any desktop, or an Android phone used as a trackpad, can share its mouse and keyboard.</p></div>
       <div class="card"><h3>⌨️ Smart keyboard</h3><p>Ctrl ↔ ⌘ swap automatically between PC and Mac. Held keys are released when you switch screens, so nothing gets stuck.</p></div>
       <div class="card"><h3>📺 Phones &amp; TVs</h3><p>On Android/Fire TV, clicks become taps, the wheel scrolls, right-click is Back, and you can type into text fields. On a TV, <b>Enable all keyboard keys</b> makes every key work like a USB keyboard: arrows, OK, Back and Menu.</p></div>
+      <div class="card"><h3>📋 Copy, paste &amp; send files</h3><p>Copy on one device and paste on the one the pointer moves to: text everywhere, files and folders between computers (up to 100 MB). Drop files on any screen in the layout page to send them, or use <b>Share → OmniPointer</b> on a phone. Password managers' copies are never shared.</p></div>
       <div class="card"><h3>🔒 Private by design</h3><p>Everything stays on your LAN. Joining needs the Group ID, and every message is encrypted with AES-256-GCM. No cloud, no account.</p></div>
     </div>
   </section>
@@ -135,13 +136,13 @@
     <h2>Platform support</h2>
     <div class="table-wrap">
     <table>
-      <thead><tr><th></th><th>Hub (server)</th><th>Share its mouse &amp; keyboard</th><th>Receive the pointer</th></tr></thead>
+      <thead><tr><th></th><th>Hub (server)</th><th>Share its mouse &amp; keyboard</th><th>Receive the pointer</th><th>Copy &amp; paste, files</th></tr></thead>
       <tbody>
-        <tr><td>🪟 Windows</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
-        <tr><td>🍎 macOS</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
-        <tr><td>🐧 Linux (X11)</td><td class="y">✓</td><td class="n">—</td><td class="y">✓</td></tr>
-        <tr><td>🤖 Android</td><td class="n">—</td><td class="y">✓ trackpad screen</td><td class="y">✓ taps, scroll, typing</td></tr>
-        <tr><td>📺 Fire TV / Android TV</td><td class="n">—</td><td class="n">—</td><td class="y">✓ taps, all keys, media keys</td></tr>
+        <tr><td>🪟 Windows</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓ text, files</td></tr>
+        <tr><td>🍎 macOS</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓ text, files</td></tr>
+        <tr><td>🐧 Linux (X11)</td><td class="y">✓</td><td class="n">—</td><td class="y">✓</td><td class="y">paste text, receive files</td></tr>
+        <tr><td>🤖 Android</td><td class="n">—</td><td class="y">✓ trackpad screen</td><td class="y">✓ taps, scroll, typing</td><td class="y">✓ text, receive files, Share → OmniPointer</td></tr>
+        <tr><td>📺 Fire TV / Android TV</td><td class="n">—</td><td class="n">—</td><td class="y">✓ taps, all keys, media keys</td><td class="y">✓ text, receive files</td></tr>
       </tbody>
     </table>
     </div>
@@ -154,6 +155,9 @@
     <details><summary>Fire TV: OmniPointer isn't listed in Settings → Accessibility</summary><p>That's expected. Fire OS only lists Amazon's own accessibility features, so other apps' services can only be switched on over ADB. Turn on <i>Settings → My Fire TV → Developer options → ADB debugging</i>. If Developer options is missing, go to <i>My Fire TV → About</i> and select the device name 7 times. Then, on a Windows PC on the same Wi-Fi, run <code>irm http://10.0.0.18/omnipointer/downloads/setup-android.ps1 | iex</code>, enter the TV's IP address (<i>My Fire TV → About → Network</i>), and choose <i>Allow</i> on the TV. The script installs the app and switches the service on, and OmniPointer turns it back on after restarts and updates.</p></details>
     <details><summary>The pointer jumps into a corner and sticks there (Windows)</summary><p>Fixed in 0.2.1. When the pointer crossed a screen edge while the mouse was moving, Windows could put the cursor back where it was, and every later movement was then measured from the wrong place. Update with the Windows install command. If anything still misbehaves, send the log file (see below).</p></details>
     <details><summary>The pointer stops at my PC's edge, or crosses and comes straight back (Windows)</summary><p>Fixed in 0.2.3. While you push the mouse into a screen edge, Windows reports a position just past the edge. Older versions only noticed the edge when a move landed exactly on its last row of pixels. That mostly happened when your hand slid along the edge or started to come back, so the pointer either didn't leave or left and returned at once. Now pushing into an edge with a blue line always crosses, and your PC's own cursor is hidden while the pointer is on the other device. Since 0.2.4, for a moment (0.3 s) after the pointer arrives on a screen it can't go straight back to the device it just left, so a hand that curves or wobbles after crossing doesn't bounce it back. Other devices are still reachable. Update with the Windows install command.</p></details>
+    <details><summary>How do copy &amp; paste and file transfer work?</summary><p>The clipboard follows the pointer. Copy on any device, move the pointer to another one, and paste there: the hub hands that device whatever was copied last. Text works everywhere. Files and folders copied in Explorer or Finder follow the pointer to the next Windows or Mac computer, up to 100 MB, ready for Ctrl+V / ⌘V. To send files to any device, phones and TVs included, drop them on its screen in the layout page. On a phone, <b>Share → OmniPointer</b> sends photos and files to the computer the pointer was on last. Turn clipboard sharing off with <b>Share clipboard</b> in the layout page. What password managers copy is never shared.</p></details>
+    <details><summary>Where do received files go?</summary><p>To <b>Downloads › OmniPointer</b> on that device, and it shows a notice. On a Fire TV that's <code>Download/OmniPointer</code>: the hub grants the app storage access over ADB, which takes effect after the app restarts once (until then files go to the app's own folder, and the notice says where). Copied files that follow the pointer to a computer wait in <code>~/.omnipointer/clipboard</code> until you paste them.</p></details>
+    <details><summary>Text I copy on my phone doesn't reach the PC</summary><p>Android 10 and later don't tell apps about copies made in other apps. Text you copy with OmniPointer's keyboard (Ctrl+C / Ctrl+X in a text field) is sent, and so is anything you share with <b>Share → OmniPointer</b>. Fire TV reports every copy.</p></details>
     <details><summary>Where are the logs?</summary><p><code>%USERPROFILE%\.omnipointer\logs\omnipointer.log</code> on Windows, and <code>~/.omnipointer/logs/omnipointer.log</code> on Mac and Linux. The log records every time the pointer moves between devices and why, pushes against an edge where no device is placed (or the device there is offline or has its screen off), the screen layout, and devices joining and leaving. Start with <code>omnipointer -v host</code> for more detail.</p></details>
     <details><summary>Android says "App blocked to protect your device" (Play Protect)</summary><p>Google Play Protect blocks apps that request the Accessibility permission when you install them from a browser, file manager or chat app. OmniPointer needs that permission to show a cursor and tap on your phone. To install it, open Play Store → profile icon → <b>Play Protect</b> → ⚙ and turn off <b>Scan apps with Play Protect</b>. Install the APK, then turn scanning back on. You can also install it from a computer with <code>adb install OmniPointer-Android.apk</code>.</p></details>
     <details><summary>Android: the OmniPointer switch in Accessibility is greyed out ("Restricted setting")</summary><p>Android 13+ restricts sideloaded apps. Open OmniPointer, tap <b>Allow restricted settings</b> (or go to Settings → Apps → OmniPointer → ⋮ → <b>Allow restricted settings</b>), confirm with your PIN, then turn the service on.</p></details>
@@ -176,7 +180,7 @@
   </section>
 
   <footer class="footer">
-    <span>OmniPointer <span id="footer-version">0.2.6</span></span>
+    <span>OmniPointer <span id="footer-version">0.2.7</span></span>
     <span class="muted" id="built"></span>
   </footer>
   <script src="site.js?v=__ASSET_VERSION__"></script>

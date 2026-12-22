@@ -9,6 +9,7 @@ from ctypes import wintypes
 
 from .. import keys as K
 from ..snapshot import bgra_to_rgb, png, thumb_size
+from . import winclip
 from .base import Backend, EdgeThrottle, edge_push
 
 log = logging.getLogger("omnipointer.windows")
@@ -299,6 +300,19 @@ class WindowsBackend(Backend):
 
     def snapshot(self, max_w):
         return [_capture(m, max_w) for m in _monitors()]
+
+    # ---------------------------------------------------------- clipboard
+    def clipboard_seq(self):
+        return winclip.sequence()
+
+    def read_clipboard(self):
+        return winclip.read()
+
+    def write_clipboard_text(self, text):
+        return winclip.write_text(text)
+
+    def write_clipboard_files(self, paths):
+        return winclip.write_files(paths)
 
     # ------------------------------------------------------------ capture
     def start_capture(self, callback):

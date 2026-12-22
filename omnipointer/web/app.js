@@ -37,6 +37,107 @@
     return data;
   }
 
+  // ------------------------------------------------------------ send files
+  let uploading = null;   // { to, count, done } while dropped files are handed to the hub
+
+  /** A screen or card that takes dropped files and folders for device `id`. */
+  function dropTarget(el, id) {
+    const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+    el.addEventListener("dragover", (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      el.classList.add("drop");
+    });
+    el.addEventListener("dragleave", () => el.classList.remove("drop"));
+    el.addEventListener("drop", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      el.classList.remove("drop");
+      const d = state && state.devices.find((x) => x.id === id);
+      if (!d || !d.online) return showErr(new Error("That device is offline"));
+      if (uploading) return showErr(new Error("Wait until the files being sent are on their way"));
+      // Entries must be taken while the drop event lasts; reading them can happen later.
+      const entries = [...(e.dataTransfer.items || [])].filter((i) => i.kind === "file")
+        .map((i) => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+      const files = [...e.dataTransfer.files];
+      dropped(entries, files).then((items) => sendFiles(d, items)).catch(showErr);
+    });
+  }
+
+  async function dropped(entries, files) {
+    if (!entries.length) return files.map((file) => ({ file, path: file.name }));
+    const out = [];
+    const walk = async (entry, prefix) => {
+      if (entry.isFile) {
+        out.push({ file: await new Promise((ok, fail) => entry.file(ok, fail)), path: prefix + entry.name });
+      } else if (entry.isDirectory) {
+        const reader = entry.createReader();
+        for (;;) {
+          const batch = await new Promise((ok, fail) => reader.readEntries(ok, fail));
+          if (!batch.length) break;
+          for (const e of batch) await walk(e, `${prefix}${entry.name}/`);
+        }
+      }
+    };
+    for (const e of entries) await walk(e, "");
+    return out;
+  }
+
+  async function sendFiles(d, items) {
+    if (!items.length) return showErr(new Error("Nothing to send (empty folder?)"));
+    const batch = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => (b % 36).toString(36)).join("");
+    uploading = { to: label(d), count: items.length, done: 0 };
+    renderTransfers();
+    try {
+      for (const it of items) {
+        const res = await fetch(`/api/upload?b=${batch}&name=${encodeURIComponent(it.path)}`,
+                                { method: "POST", headers: { "X-OMP-Token": token }, body: it.file });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+        uploading.done++;
+        renderTransfers();
+      }
+      setState(await api("/api/send", { id: d.id, batch }));
+    } catch (e) {
+      showErr(e);
+    } finally {
+      uploading = null;
+      renderTransfers();
+    }
+  }
+
+  let transfersSig = "";
+  function renderTransfers() {
+    const rows = [];
+    if (uploading) {
+      rows.push({ state: "sending", pct: uploading.done / uploading.count,
+                  text: `Getting ${uploading.count} file(s) ready for ${uploading.to}… ${uploading.done}/${uploading.count}` });
+    }
+    for (const x of (state && state.transfers) || []) {
+      const pct = x.total ? x.done / x.total : 1;
+      const end = x.state === "done" ? " ✓" : x.state === "failed" ? ` — ${x.error}` : ` · ${Math.floor(pct * 100)}%`;
+      rows.push({ state: x.state, pct: x.state === "failed" ? 1 : pct,
+                  text: `${x.clipboard ? "Copied " : ""}${x.what}: ${x.from} → ${x.to}${end}` });
+    }
+    const sig = JSON.stringify(rows);
+    if (sig === transfersSig) return;
+    transfersSig = sig;
+    const box = $("#transfers");
+    box.querySelectorAll(".xfer").forEach((e) => e.remove());
+    for (const r of rows) {
+      const div = document.createElement("div");
+      div.className = `xfer ${r.state}`;
+      div.textContent = r.text;
+      const bar = document.createElement("div");
+      bar.className = "bar";
+      const fill = document.createElement("i");
+      fill.style.width = `${Math.round(r.pct * 100)}%`;
+      bar.appendChild(fill);
+      div.appendChild(bar);
+      box.appendChild(div);
+    }
+  }
+
   const bbox = (d) => {
     const m = d.monitors.length ? d.monitors : [[0, 0, 1920, 1080]];
     const x0 = Math.min(...m.map((r) => r[0])), y0 = Math.min(...m.map((r) => r[1]));
@@ -108,6 +209,7 @@
         el.dataset.id = d.id;
         el.addEventListener("pointerdown", onDown);
         el.addEventListener("dblclick", () => api("/api/identify", { id: d.id }).catch(showErr));
+        dropTarget(el, d.id);
         stage.appendChild(el);
         els.set(d.id, el);
       }
@@ -295,6 +397,7 @@
       const devId = d.id;
       const card = document.createElement("div");
       card.className = "card" + (d.id === state.active ? " is-active" : "");
+      dropTarget(card, devId);
       const title = document.createElement("div");
       title.className = "title";
       const icon = document.createElement("span");
@@ -426,6 +529,9 @@
     document.querySelectorAll(".code-inline").forEach((e) => (e.textContent = state.code));
     renderStage();
     renderCards();
+    renderTransfers();
+    const clip = $("#clipboard");
+    if (document.activeElement !== clip) clip.checked = !!state.share_clipboard;
   }
 
   function setState(s) { state = s; render(); }
@@ -465,6 +571,11 @@
     localStorage.setItem("ompPreviews", previews ? "1" : "0");
     render();
   };
+  const clipToggle = $("#clipboard");
+  clipToggle.onchange = () => api("/api/options", { share_clipboard: clipToggle.checked }).then(setState).catch(showErr);
+  // Files dropped anywhere else must not make the browser open them.
+  window.addEventListener("dragover", (e) => e.preventDefault());
+  window.addEventListener("drop", (e) => e.preventDefault());
   window.addEventListener("resize", render);
   poll();
 })();
