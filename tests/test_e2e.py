@@ -6,6 +6,7 @@ import tempfile
 import unittest
 import urllib.error
 import urllib.request
+from unittest import mock
 
 os.environ["OMNIPOINTER_HOME"] = tempfile.mkdtemp(prefix="omp-test-")
 
@@ -91,20 +92,37 @@ class EndToEndTests(unittest.IsolatedAsyncioTestCase):
             await wait_for(lambda: ("pos", 0, 450) in mac_b.calls)
             self.assertTrue(hub_b.grabbed)
             hub_b.emit({"t": "move", "dx": 25, "dy": -50})
-            hub_b.emit({"t": "key", "k": "ctrl_l", "down": True})
-            hub_b.emit({"t": "key", "k": "c", "down": True})
-            hub_b.emit({"t": "btn", "b": "left", "down": True})
+            hub_b.physical_key("ctrl_l", True)
+            hub_b.physical_key("c", True)
+            hub_b.physical_button("left", True)
             await wait_for(lambda: ("btn", "left", True) in mac_b.calls)
             self.assertIn(("pos", 25, 400), mac_b.calls)
             self.assertIn(("key", "cmd_l", True), mac_b.calls)  # Ctrl -> Cmd on the Mac
 
             # Ctrl+Alt+Shift+Q on the controller brings the pointer home and releases held input.
             for k in ("alt_l", "shift_l", "q"):
-                hub_b.emit({"t": "key", "k": k, "down": True})
+                hub_b.physical_key(k, True)
             await wait_for(lambda: not hub_b.grabbed)
             await wait_for(lambda: ("btn", "left", False) in mac_b.calls)
             self.assertIn(("key", "cmd_l", False), mac_b.calls)
             self.assertNotIn(("key", "q", True), mac_b.calls)
+            # Releasing the chord afterwards must not leak to either side.
+            for k in ("q", "shift_l", "alt_l", "ctrl_l", "c"):
+                self.assertTrue(hub_b.physical_key(k, False))
+
+            # Ctrl+Alt+F2 (device #2 = the Mac) jumps straight there from the PC.
+            hub_b.physical_key("ctrl_l", True)
+            hub_b.physical_key("alt_l", True)
+            self.assertTrue(hub_b.physical_key("f2", True))
+            await wait_for(lambda: hub.router.active == "mac" and hub_b.grabbed)
+            self.assertFalse(hub_b.physical_key("ctrl_l", False))  # pressed locally: released locally
+            self.assertFalse(hub_b.physical_key("alt_l", False))
+            hub_b.physical_key("ctrl_l", True)
+            hub_b.physical_key("alt_l", True)
+            hub_b.physical_key("f1", True)
+            await wait_for(lambda: hub.router.active == "pc" and not hub_b.grabbed)
+            for k in ("f1", "alt_l", "ctrl_l"):
+                hub_b.physical_key(k, False)
 
             # Layout UI API (token protected).
             base = f"http://127.0.0.1:{hub.ui_port}"
@@ -159,6 +177,69 @@ class EndToEndTests(unittest.IsolatedAsyncioTestCase):
             except asyncio.CancelledError:
                 pass
             await hub.stop()
+
+
+class TargetSafetyTests(unittest.IsolatedAsyncioTestCase):
+    """The pointer must never get stranded on a phone that can't show it."""
+
+    async def asyncSetUp(self):
+        self.hub_b = FakeBackend([(0, 0, 1920, 1080)])
+        self.hub_b.platform = "windows"
+        self.phone_b = FakeBackend([(0, 0, 1080, 2400)])
+        self.phone_b.platform = "android"
+        self.phone_b.capture_kind = "none"
+        code = generate_code()
+        self.hub = Hub(code, name="pc", port=free_port(), ui_port=free_port(), backend=self.hub_b,
+                       discovery=False, web_ui=False, state_file="hub-safety.json")
+        self.hub.local_id = "pc"
+        await self.hub.start()
+        self.client = Client(code, host="127.0.0.1", port=self.hub.port, name="phone", backend=self.phone_b)
+        self.client.dev_id = "phone"
+        self.task = asyncio.create_task(self.client.run())
+        await asyncio.wait_for(self.client.connected.wait(), 10)
+        await wait_for(lambda: "phone" in self.hub.router.devices)
+        self.hub.router.set_placement("phone", 1920, 0)
+        self.hub_b.emit({"t": "edge", "side": "right", "x": 1919, "y": 100})
+        await wait_for(lambda: self.hub.router.active == "phone")
+
+    async def asyncTearDown(self):
+        self.client.stop()
+        self.task.cancel()
+        try:
+            await self.task
+        except asyncio.CancelledError:
+            pass
+        await self.hub.stop()
+
+    async def test_pointer_updates_are_coalesced(self):
+        for _ in range(400):
+            self.hub_b.emit({"t": "move", "dx": 1, "dy": 1})
+        await wait_for(lambda: ("pos", 400, 500) in self.phone_b.calls)
+        sent = [c for c in self.phone_b.calls if c[0] == "pos"]
+        self.assertLess(len(sent), 40)              # 400 raw moves, a handful of updates
+        self.hub_b.emit({"t": "move", "dx": 5, "dy": 0})
+        self.hub_b.physical_button("left", True)    # a click flushes the latest position first
+        await wait_for(lambda: ("btn", "left", True) in self.phone_b.calls)
+        calls = self.phone_b.calls
+        self.assertEqual(calls[calls.index(("btn", "left", True)) - 1], ("pos", 405, 500))
+
+    async def test_phone_reporting_screen_off_returns_pointer(self):
+        self.client.agent.emit({"t": "status", "accepting": False, "reason": "screen off"})
+        await wait_for(lambda: self.hub.router.active == "pc" and not self.hub_b.grabbed)
+        self.assertEqual(self.hub.router.devices["phone"].status, "screen off")
+        self.hub_b.emit({"t": "edge", "side": "right", "x": 1919, "y": 100})
+        await asyncio.sleep(0.2)
+        self.assertEqual(self.hub.router.active, "pc")   # can't enter until the screen is back on
+        self.client.agent.emit({"t": "status", "accepting": True})
+        await wait_for(lambda: self.hub.router.devices["phone"].accepting)
+        self.hub_b.emit({"t": "edge", "side": "right", "x": 1919, "y": 100})
+        await wait_for(lambda: self.hub.router.active == "phone")
+
+    async def test_silent_phone_releases_pointer(self):
+        import omnipointer.hub as hub_mod
+        with mock.patch.object(hub_mod, "TARGET_SILENCE", 0.5):
+            self.hub._last_seen["phone"] -= 5   # as if the phone stopped answering pings
+            await wait_for(lambda: self.hub.router.active == "pc" and not self.hub_b.grabbed, timeout=4)
 
 
 if __name__ == "__main__":

@@ -7,9 +7,6 @@ from . import overlay
 
 log = logging.getLogger("omnipointer.agent")
 
-_HOTKEY_MODS = ({"ctrl_l", "ctrl_r"}, {"alt_l", "alt_r"}, {"shift_l", "shift_r"})
-HOTKEY_RETURN = "q"  # Ctrl+Alt+Shift+Q: bring the pointer back to the controller
-
 
 class Agent:
     def __init__(self, backend, loop, emit, identify=overlay.show):
@@ -18,7 +15,6 @@ class Agent:
         self.emit = emit          # emit(msg): deliver a captured event to the router
         self.identify = identify
         self.capturing = False
-        self._held = set()
 
     def handle(self, msg: dict) -> None:
         t = msg.get("t")
@@ -51,27 +47,16 @@ class Agent:
             self.capturing = True
         else:
             self.capturing = False
-            self._held.clear()
             self.backend.set_grab(False)
             self.backend.stop_capture()
 
     def _from_backend(self, ev):
-        # Called on the backend's hook thread.
+        # Called on the backend's hook thread; shortcuts are already recognised there.
         self.loop.call_soon_threadsafe(self._dispatch, ev)
 
     def _dispatch(self, ev):
-        if not self.capturing:
-            return
-        if ev.get("t") == "key":
-            k, down = ev["k"], ev["down"]
-            if down:
-                if k == HOTKEY_RETURN and all(self._held & m for m in _HOTKEY_MODS):
-                    self.emit({"t": "hotkey", "name": "return"})
-                    return
-                self._held.add(k)
-            else:
-                self._held.discard(k)
-        self.emit(ev)
+        if self.capturing:
+            self.emit(ev)
 
     def shutdown(self):
         try:

@@ -13,6 +13,8 @@
   let state = null;
   let view = { scale: 0.1, ox: 0, oy: 0 };
   let drag = null;
+  let saveSeq = 0;
+  const pendingScale = new Map();
   const els = new Map();
   const cursor = document.createElement("div");
   cursor.id = "cursor";
@@ -106,7 +108,9 @@
       el.classList.toggle("controller", d.id === state.controller);
       el.classList.toggle("active", d.id === state.active);
       el.classList.toggle("offline", !d.online);
-      const sig = JSON.stringify([d.monitors, label(d), d.platform, view.scale, d.scale]);
+      el.classList.toggle("unavailable", d.online && d.accepting === false);
+      el.title = d.number ? `Ctrl+Alt+F${d.number}: jump here` : "";
+      const sig = JSON.stringify([d.monitors, label(d), d.platform, view.scale, d.scale, d.number, d.status]);
       if (el.dataset.sig !== sig) {
         el.dataset.sig = sig;
         el.replaceChildren();
@@ -118,12 +122,18 @@
                                      width: `${m[2] * s}px`, height: `${m[3] * s}px` });
           el.appendChild(mon);
         }
+        if (d.number) {
+          const n = document.createElement("div");
+          n.className = "num";
+          n.textContent = d.number;
+          el.appendChild(n);
+        }
         const l = document.createElement("div");
         l.className = "label";
         l.textContent = `${ICON[d.platform] || "💻"} ${label(d)}`;
         const sub = document.createElement("div");
         sub.className = "sub";
-        sub.textContent = `${b.w}×${b.h}`;
+        sub.textContent = d.online && d.accepting === false ? `⚠ ${d.status}` : `${b.w}×${b.h}`;
         el.append(l, sub);
       }
       if (!drag || drag.id !== d.id) place(el, d);
@@ -167,10 +177,25 @@
   stage.addEventListener("pointercancel", endDrag);
 
   async function saveLayout() {
+    saveSeq++;  // polls issued before this save must not overwrite it
     try {
       state = await api("/api/layout", { devices: state.devices.map((d) => ({ id: d.id, x: d.x, y: d.y, scale: d.scale })) });
+      applyLocalEdits(state);
       render();
     } catch (e) { showErr(e); }
+  }
+
+  // Edits in progress (dragging a screen, moving a Size slider) win over polled state.
+  function applyLocalEdits(s) {
+    for (const [id, scale] of pendingScale) {
+      const d = s.devices.find((x) => x.id === id);
+      if (d) d.scale = scale;
+    }
+    if (drag) {
+      const cur = state.devices.find((d) => d.id === drag.id);
+      const inc = s.devices.find((d) => d.id === drag.id);
+      if (cur && inc) { inc.x = cur.x; inc.y = cur.y; }
+    }
   }
 
   function autoArrange() {
@@ -183,13 +208,16 @@
   let cardsSig = "";
   function renderCards() {
     const box = $("#devices");
-    if (box.contains(document.activeElement) && document.activeElement.tagName !== "BUTTON") return;
+    const ae = document.activeElement;
+    const typing = box.contains(ae) && (ae.tagName === "SELECT" || (ae.tagName === "INPUT" && ae.type !== "range"));
+    if (typing || pendingScale.size) return;
     const sig = JSON.stringify([state.controller, state.active, state.devices.map((d) =>
-      [d.id, d.name, d.online, d.capture, d.monitors, d.scale, d.settings])]);
+      [d.id, d.name, d.online, d.capture, d.monitors, d.scale, d.settings, d.number, d.accepting, d.status])]);
     if (sig === cardsSig) return;
     cardsSig = sig;
     box.replaceChildren();
     for (const d of state.devices) {
+      const devId = d.id;
       const card = document.createElement("div");
       card.className = "card" + (d.id === state.active ? " is-active" : "");
       const title = document.createElement("div");
@@ -199,16 +227,24 @@
       const name = document.createElement("input");
       name.value = label(d);
       name.title = "Rename (display only)";
-      name.addEventListener("change", () => api("/api/settings", { id: d.id, label: name.value }).then(setState).catch(showErr));
+      name.addEventListener("change", () => api("/api/settings", { id: devId, label: name.value }).then(setState).catch(showErr));
       const badge = document.createElement("span");
-      badge.className = "badge " + (d.id === state.controller ? "ctl" : d.online ? "on" : "");
-      badge.textContent = d.id === state.controller ? "controller" : d.online ? "online" : "offline";
+      const unavailable = d.online && d.accepting === false;
+      badge.className = "badge " + (d.id === state.controller ? "ctl" : unavailable ? "warn" : d.online ? "on" : "");
+      badge.textContent = d.id === state.controller ? "controller" : unavailable ? d.status : d.online ? "online" : "offline";
       title.append(icon, name, badge);
 
       const b = bbox(d);
       const meta = document.createElement("div");
       meta.className = "meta";
       meta.textContent = `${d.platform} · ${d.monitors.length} display(s) · ${b.w}×${b.h}` + (d.id === state.home ? " · hub" : "");
+      const keyline = document.createElement("div");
+      keyline.className = "meta keys";
+      if (d.number) {
+        keyline.textContent = d.id === state.controller
+          ? "#1 · Ctrl+Alt+F1 brings the pointer back here"
+          : `#${d.number} · Ctrl+Alt+F${d.number} jumps here`;
+      }
 
       const row1 = document.createElement("div");
       row1.className = "row";
@@ -249,13 +285,27 @@
       const l3 = document.createElement("label");
       l3.textContent = `Size ×${d.scale.toFixed(2)}`;
       const rng = document.createElement("input");
-      Object.assign(rng, { type: "range", min: "0.25", max: "3", step: "0.05", value: String(d.scale) });
-      rng.title = "Adjust if this screen feels too fast/slow or doesn't line up (e.g. HiDPI)";
-      rng.oninput = () => { d.scale = Number(rng.value); l3.textContent = `Size ×${d.scale.toFixed(2)}`; renderStage(); };
-      rng.onchange = () => saveLayout();
+      Object.assign(rng, { type: "range", min: "0.2", max: "3", step: "0.05", value: String(d.scale) });
+      rng.title = "How big this screen is in the layout. Smaller = the pointer moves faster on it.";
+      rng.oninput = () => {
+        const v = Number(rng.value);
+        pendingScale.set(devId, v);
+        const cur = state.devices.find((x) => x.id === devId);
+        if (cur) cur.scale = v;
+        l3.textContent = `Size ×${v.toFixed(2)}`;
+        renderStage();
+      };
+      rng.onchange = async () => {
+        await saveLayout();
+        pendingScale.delete(devId);
+        render();
+      };
       row3.append(l3, rng);
+      const hint = document.createElement("div");
+      hint.className = "hint";
+      hint.textContent = "Smaller = pointer moves faster on this screen";
 
-      card.append(title, meta, row1, row2, row3);
+      card.append(title, meta, keyline, row1, row2, row3, hint);
       box.appendChild(card);
     }
   }
@@ -278,18 +328,17 @@
 
   async function poll() {
     try {
+      const seq = saveSeq;
       const s = await api("/api/state");
-      if (drag) {
-        const cur = state.devices.find((d) => d.id === drag.id);
-        const inc = s.devices.find((d) => d.id === drag.id);
-        if (cur && inc) { inc.x = cur.x; inc.y = cur.y; }
+      if (seq === saveSeq) {   // otherwise a save happened meanwhile and this snapshot is stale
+        applyLocalEdits(s);
+        state = s;
+        const online = s.devices.filter((d) => d.online).length;
+        const st = $("#status");
+        st.textContent = `${online} device(s) online · hub: ${s.hub_name}`;
+        st.className = "status ok";
+        render();
       }
-      state = s;
-      const online = s.devices.filter((d) => d.online).length;
-      const st = $("#status");
-      st.textContent = `${online} device(s) online · hub: ${s.hub_name}`;
-      st.className = "status ok";
-      render();
     } catch (e) {
       showErr(token ? e : new Error("Open the link printed by `omnipointer host` (it contains the access token)."));
     }

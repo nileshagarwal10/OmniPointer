@@ -52,9 +52,29 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(r.active, "pc")
         self.assertEqual(rec.msgs, [])
 
-    def test_edge_below_neighbour_vertical_range_is_ignored(self):
-        r, _ = make()
+    def test_edge_outside_neighbour_span_enters_at_nearest_point(self):
+        r, rec = make()
         r.handle("pc", {"t": "edge", "side": "right", "x": 1919, "y": 1000})  # mac is only 900 tall
+        self.assertEqual(r.active, "mac")
+        self.assertEqual(rec.to("mac", "pos")[-1], {"t": "pos", "x": 0, "y": 899})
+
+    def test_tall_phone_has_no_dead_zone_back_to_pc(self):
+        r, rec = make()
+        r.add_device(Device("phone", "Phone", "android", CAPTURE_NONE, [(0, 0, 1080, 2400)]))
+        r.set_placement("mac", 5000, 5000)  # out of the way
+        r.set_placement("phone", 1920, 0)
+        r.handle("pc", {"t": "edge", "side": "right", "x": 1919, "y": 500})
+        self.assertEqual(r.active, "phone")
+        r.handle("pc", {"t": "move", "dx": 0, "dy": 1500})   # far below the PC's 1080 px
+        self.assertEqual(r.active, "phone")
+        r.handle("pc", {"t": "move", "dx": -300, "dy": 0})   # push left: lands on the PC's bottom edge
+        self.assertEqual(r.active, "pc")
+        self.assertEqual(rec.to("pc", "grab")[-1], {"t": "grab", "on": False, "warp": [1919, 1079]})
+
+    def test_far_away_screens_are_not_neighbours(self):
+        r, _ = make()
+        r.set_placement("mac", 1920 + 500, 0)
+        r.handle("pc", {"t": "edge", "side": "right", "x": 1919, "y": 10})
         self.assertEqual(r.active, "pc")
 
     def test_top_layout(self):
@@ -109,10 +129,66 @@ class RouterTests(unittest.TestCase):
         r.handle("pc", {"t": "key", "k": "shift_l", "down": True})
         r.handle("pc", {"t": "btn", "b": "left", "down": True})
         rec.clear()
-        r.handle("pc", {"t": "hotkey", "name": "return"})
+        r.handle("pc", {"t": "hotkey", "name": "home"})
         self.assertEqual(r.active, "pc")
         self.assertIn({"t": "key", "k": "shift_l", "down": False}, rec.to("mac"))
         self.assertIn({"t": "btn", "b": "left", "down": False}, rec.to("mac"))
+
+    def test_release_of_key_never_pressed_on_target_is_dropped(self):
+        r, rec = make()
+        r.handle("pc", {"t": "edge", "side": "right", "x": 1919, "y": 10})
+        rec.clear()
+        r.handle("pc", {"t": "key", "k": "alt_l", "down": False})  # Alt was held before crossing
+        self.assertEqual(rec.to("mac", "key"), [])
+
+    def test_goto_shortcuts_number_devices_left_to_right(self):
+        r, rec = make()
+        r.add_device(Device("tv", "TV", "firetv", CAPTURE_NONE, [(0, 0, 1920, 1080)]))
+        r.set_placement("tv", -1920, 0)
+        self.assertEqual(r.numbered(), ["pc", "tv", "mac"])
+        self.assertEqual({d["id"]: d["number"] for d in r.state()["devices"]}, {"pc": 1, "tv": 2, "mac": 3})
+        rec.clear()
+        r.handle("pc", {"t": "hotkey", "name": "goto", "n": 3})
+        self.assertEqual(r.active, "mac")
+        self.assertEqual(rec.to("mac", "pos")[-1], {"t": "pos", "x": 720, "y": 450})
+        r.handle("pc", {"t": "hotkey", "name": "goto", "n": 2})
+        self.assertEqual(r.active, "tv")
+        self.assertIn({"t": "leave"}, rec.to("mac"))
+        r.handle("pc", {"t": "hotkey", "name": "goto", "n": 9})  # no such device: ignored
+        self.assertEqual(r.active, "tv")
+        r.handle("pc", {"t": "hotkey", "name": "goto", "n": 1})
+        self.assertEqual(r.active, "pc")
+        self.assertTrue(r.local_mode)
+
+    def test_unavailable_device_is_skipped_and_returns_pointer(self):
+        r, rec = make()
+        r.set_accepting("mac", False, "screen off")
+        r.handle("pc", {"t": "edge", "side": "right", "x": 1919, "y": 10})
+        self.assertEqual(r.active, "pc")
+        self.assertEqual(r.state()["devices"][1]["status"], "screen off")
+        r.set_accepting("mac", True)
+        r.handle("pc", {"t": "edge", "side": "right", "x": 1919, "y": 10})
+        self.assertEqual(r.active, "mac")
+        rec.clear()
+        r.set_accepting("mac", False, "screen off")
+        self.assertEqual(r.active, "pc")
+        self.assertIn({"t": "leave"}, rec.to("mac"))
+        self.assertFalse(rec.to("pc", "grab")[-1]["on"])
+
+    def test_rotation_reclamps_pointer_on_active_device(self):
+        r, rec = make()
+        r.add_device(Device("phone", "Phone", "android", CAPTURE_NONE, [(0, 0, 1080, 2400)]))
+        r.set_placement("mac", 5000, 5000)
+        r.set_placement("phone", 1920, 0)
+        r.handle("pc", {"t": "edge", "side": "right", "x": 1919, "y": 10})
+        r.handle("pc", {"t": "move", "dx": 0, "dy": 1900})
+        r.update_monitors("phone", [(0, 0, 2400, 1080)])   # rotated to landscape
+        self.assertEqual(rec.to("phone", "pos")[-1], {"t": "pos", "x": 0, "y": 1079})
+
+    def test_scale_hint_used_for_new_devices(self):
+        r, _ = make()
+        r.add_device(Device("phone", "Phone", "android", CAPTURE_NONE, [(0, 0, 1080, 2400)]), scale_hint=0.4)
+        self.assertEqual(r.placements["phone"].scale, 0.4)
 
     def test_scaled_target_mapping(self):
         r, rec = make()

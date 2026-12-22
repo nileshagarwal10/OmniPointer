@@ -55,7 +55,9 @@ async def _host(args):
   Group ID : {code}
   Layout UI: {hub.ui_url}
   Join from other devices:  omnipointer join {code}
-  Return pointer to this machine: Ctrl+Alt+Shift+Q   |   Stop: Ctrl+C
+  Bring the pointer back: Ctrl+Alt+F1 or Ctrl+Alt+Shift+Q   (Mac: Control+Option+F1)
+  Jump to screen #N:      Ctrl+Alt+F2 ... F9 (numbers shown in the layout page)
+  Stop: Ctrl+C
 """, flush=True)
     if not args.no_browser:
         webbrowser.open(hub.ui_url)

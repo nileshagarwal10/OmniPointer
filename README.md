@@ -72,9 +72,16 @@ To rebuild it: `cd android && gradlew assembleDebug` (needs JDK 17 and the Andro
    On Android / Fire TV, open the app, enter the Group ID, tap **Connect**, then tap **Enable cursor & input** and turn on the *OmniPointer* accessibility service.
 3. **Arrange the screens**: drag each device's screen in the layout page so it matches where it sits on your desk. Edges snap together. Click **Identify** to flash a device's name on its screen, and watch the green glow and red dot to see where the pointer is.
 4. **Test it**: move the mouse past an edge that touches another screen. The pointer and keyboard now control that device.
-   * Press **Ctrl+Alt+Shift+Q** to bring the pointer back to the controller at any time.
+   * **Shortcuts**, which work on the controller's keyboard wherever the pointer is:
+
+     | | Windows / Linux keyboard | Mac keyboard |
+     |---|---|---|
+     | Bring the pointer back | **Ctrl+Alt+F1** or **Ctrl+Alt+Shift+Q** | **⌃ Control+⌥ Option+F1** or **⌃⌥⇧Q** |
+     | Jump to screen #2 … #9 (numbers shown on each screen in the layout page) | **Ctrl+Alt+F2** … **F9** | **⌃⌥F2** … **F9** |
+   * The pointer can't get lost. If a device closes the app, turns its screen off, or stops responding for about 6 seconds, the pointer comes back to the controller by itself. While the pointer is on a phone or TV, its screen stays on.
+   * Screens that touch anywhere along a side are always reachable, so a tall phone next to a wide monitor has no dead zones.
    * **Ctrl ↔ ⌘** is swapped automatically between Mac and PC, so Ctrl+C on Windows becomes ⌘C on the Mac. You can change this per device.
-   * The **Size** slider resizes a screen in the layout. Use it for HiDPI screens or to change how fast the pointer moves on that device.
+   * The **Size** slider sets how big a screen is in the layout. A smaller size makes the pointer move faster on that device. Phones start at their dp size, about 0.4×.
 5. **Switch the controller**: in the layout page, click **"Use this mouse & keyboard"** on the MacBook, for example, and its trackpad and keyboard drive everything. Or start a device as the controller directly with `omnipointer join --controller`.
 
 ### On Android / Fire TV the shared mouse does

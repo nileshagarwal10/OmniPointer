@@ -27,6 +27,8 @@ class Device:
     capture: str = CAPTURE_NONE
     monitors: list = field(default_factory=list)
     online: bool = True
+    accepting: bool = True   # False while the device can't show the pointer (screen off, service off)
+    status: str = ""         # why it isn't accepting, shown in the layout page
 
     @property
     def bbox(self) -> Rect:
@@ -41,7 +43,7 @@ class Device:
     def to_json(self):
         return {"id": self.id, "name": self.name, "platform": self.platform,
                 "capture": self.capture, "monitors": [list(m) for m in self.monitors],
-                "online": self.online}
+                "online": self.online, "accepting": self.accepting, "status": self.status}
 
 
 @dataclass
@@ -80,11 +82,11 @@ class Router:
         self._buttons: set[str] = set()
 
     # ---------------------------------------------------------------- devices
-    def add_device(self, dev: Device):
+    def add_device(self, dev: Device, scale_hint: float | None = None):
         dev.online = True
         self.devices[dev.id] = dev
         if dev.id not in self.placements:
-            self.placements[dev.id] = self._auto_place(dev)
+            self.placements[dev.id] = self._auto_place(dev, scale_hint)
         self.settings.setdefault(dev.id, {"modifier_map": "auto"})
         if self.controller == dev.id:
             self._send(dev.id, {"t": "capture", "on": True})
@@ -93,6 +95,19 @@ class Router:
         dev = self.devices.get(dev_id)
         if dev:
             dev.monitors = [tuple(int(v) for v in m) for m in monitors]
+            if dev_id == self.active and not self.local_mode:
+                self.gx, self.gy = _clamp_into(self._monitor_at(dev_id, self.gx, self.gy), self.gx, self.gy)
+                self._send_pos()
+
+    def set_accepting(self, dev_id: str, accepting: bool, reason: str = ""):
+        """A device reports whether it can currently show the pointer (e.g. phone screen on/off)."""
+        dev = self.devices.get(dev_id)
+        if not dev:
+            return
+        dev.accepting = bool(accepting)
+        dev.status = "" if dev.accepting else (reason or "unavailable")
+        if not dev.accepting and dev_id == self.active and dev_id != self.controller:
+            self.return_home()
 
     def remove_device(self, dev_id: str):
         dev = self.devices.get(dev_id)
@@ -109,9 +124,9 @@ class Router:
             if fallback:
                 self.set_controller(fallback)
         elif self.active is None and self.controller:
-            self._return_home()
+            self.return_home()
 
-    def _auto_place(self, dev: Device) -> Placement:
+    def _auto_place(self, dev: Device, scale_hint: float | None = None) -> Placement:
         right = 0.0
         top = 0.0
         for pid, p in self.placements.items():
@@ -121,7 +136,8 @@ class Router:
             _, _, w, _ = other.bbox
             if p.x + w * p.scale > right:
                 right, top = p.x + w * p.scale, p.y
-        return Placement(right, top, 1.0)
+        scale = max(0.1, min(4.0, float(scale_hint))) if scale_hint else 1.0
+        return Placement(right, top, scale)
 
     def set_placement(self, dev_id: str, x: float, y: float, scale: float | None = None):
         p = self.placements.setdefault(dev_id, Placement(0, 0))
@@ -152,12 +168,49 @@ class Router:
 
     def device_at(self, gx: float, gy: float, exclude: str | None = None):
         for dev_id, dev in self.devices.items():
-            if not dev.online or dev_id == exclude:
+            if not dev.online or not dev.accepting or dev_id == exclude:
                 continue
             for r in self.global_monitors(dev_id):
                 if _contains(r, gx, gy):
                     return dev_id, r
         return None
+
+    def _neighbour_across(self, src, side, gx, gy, exclude):
+        """Best screen of another device touching `side` of rect `src`.
+
+        Screens that touch anywhere along that side are always reachable: the pointer enters
+        at the point nearest to where it left, so differently sized screens have no dead zones.
+        Returns (dev_id, x, y) of the entry point, or None.
+        """
+        sx, sy, sw, sh = src
+        best = None
+        for dev_id, dev in self.devices.items():
+            if dev_id == exclude or not dev.online or not dev.accepting:
+                continue
+            for rx, ry, rw, rh in self.global_monitors(dev_id):
+                if side in ("left", "right"):
+                    gap = rx - (sx + sw) if side == "right" else sx - (rx + rw)
+                    lo, hi = max(sy, ry), min(sy + sh, ry + rh)
+                    along = gy
+                else:
+                    gap = ry - (sy + sh) if side == "bottom" else sy - (ry + rh)
+                    lo, hi = max(sx, rx), min(sx + sw, rx + rw)
+                    along = gx
+                if hi - lo < 1 or not -self.EDGE_REACH <= gap <= self.EDGE_REACH:
+                    continue
+                pos = min(max(along, lo), hi - 1)
+                cost = abs(pos - along) + abs(gap)
+                if best is None or cost < best[0]:
+                    if side == "right":
+                        entry = (rx, pos)
+                    elif side == "left":
+                        entry = (rx + rw - 1, pos)
+                    elif side == "bottom":
+                        entry = (pos, ry)
+                    else:
+                        entry = (pos, ry + rh - 1)
+                    best = (cost, dev_id, entry)
+        return (best[1], *best[2]) if best else None
 
     def _primary_center(self, dev_id: str):
         r = self.global_monitors(dev_id)[0]
@@ -214,20 +267,21 @@ class Router:
                 self._send(self.active, {"t": "wheel", "dx": msg.get("dx", 0), "dy": msg.get("dy", 0)})
         elif t == "key":
             self._on_key(msg.get("k"), bool(msg.get("down")))
-        elif t == "hotkey" and msg.get("name") == "return":
-            self._return_home()
+        elif t == "hotkey":
+            name = msg.get("name")
+            if name in ("home", "return"):
+                self.return_home()
+            elif name == "goto":
+                self.goto(int(msg.get("n") or 0))
 
     def _on_edge(self, side, x, y):
         if not self.local_mode or side not in _DIRS:
             return
-        dx, dy = _DIRS[side]
         gx, gy = self.to_global(self.controller, x, y)
-        for step in range(1, self.EDGE_REACH + 1):
-            px, py = gx + dx * step, gy + dy * step
-            hit = self.device_at(px, py, exclude=self.controller)
-            if hit:
-                self._switch(hit[0], px, py)
-                return
+        src = self._monitor_at(self.controller, gx, gy)
+        hit = self._neighbour_across(src, side, gx, gy, exclude=self.controller)
+        if hit:
+            self._switch(*hit)
 
     def _on_move(self, dx, dy):
         if self.local_mode or self.active is None:
@@ -240,6 +294,11 @@ class Router:
                 return
         else:
             cur = self._monitor_at(self.active, self.gx, self.gy)
+            for side in _exit_sides(cur, nx, ny):
+                across = self._neighbour_across(cur, side, nx, ny, exclude=self.active)
+                if across:
+                    self._switch(*across)
+                    return
             nx, ny = _clamp_into(cur, nx, ny)
         if (nx, ny) != (self.gx, self.gy):
             self.gx, self.gy = nx, ny
@@ -279,6 +338,8 @@ class Router:
             self._keys.add(k)
         elif k in self._keys:
             self._keys.discard(k)
+        else:
+            return  # release of a key this device never saw pressed (e.g. held while switching)
         self._send(self.active, {"t": "key", "k": k, "down": down})
 
     # -------------------------------------------------------------- switching
@@ -311,13 +372,31 @@ class Router:
         self._send(target, {"t": "enter"})
         self._send_pos()
 
-    def _return_home(self):
+    def return_home(self):
+        """Bring the pointer back to the controller (shortcuts, target lost or unavailable)."""
         if not self.controller:
             return
         cx, cy = self._primary_center(self.controller)
         if self.active == self.controller and self.local_mode:
             return
         self._switch(self.controller, cx, cy)
+
+    def numbered(self) -> list[str]:
+        """Device order for the Ctrl+Alt+F1..F9 shortcuts: controller first, then left to right."""
+        others = [d.id for d in self.devices.values() if d.online and d.id != self.controller]
+        others.sort(key=lambda i: (self.placements.get(i, Placement(0, 0)).x,
+                                   self.placements.get(i, Placement(0, 0)).y))
+        return ([self.controller] if self.controller else []) + others
+
+    def goto(self, n: int):
+        ids = self.numbered()
+        if not 1 <= n <= len(ids):
+            return
+        target = ids[n - 1]
+        if target == self.controller:
+            self.return_home()
+        elif self.devices[target].accepting and target != self.active:
+            self._switch(target, *self._primary_center(target))
 
     def _send_pos(self):
         if self.active is None:
@@ -328,11 +407,25 @@ class Router:
     # ------------------------------------------------------------------ state
     def state(self):
         out = []
+        numbers = {dev_id: i + 1 for i, dev_id in enumerate(self.numbered())}
         for dev_id, dev in self.devices.items():
             p = self.placements.get(dev_id, Placement(0, 0))
             d = dev.to_json()
-            d.update({"x": p.x, "y": p.y, "scale": p.scale,
+            d.update({"x": p.x, "y": p.y, "scale": p.scale, "number": numbers.get(dev_id),
                       "settings": self.settings.get(dev_id, {})})
             out.append(d)
         return {"devices": out, "controller": self.controller, "active": self.active,
                 "cursor": [self.gx, self.gy], "home": self.home_id, "local_mode": self.local_mode}
+
+
+def _exit_sides(r, x, y):
+    sides = []
+    if x < r[0]:
+        sides.append("left")
+    elif x >= r[0] + r[2]:
+        sides.append("right")
+    if y < r[1]:
+        sides.append("top")
+    elif y >= r[1] + r[3]:
+        sides.append("bottom")
+    return sides

@@ -18,6 +18,10 @@ HUB_PORT = 47811
 UI_PORT = 47812
 STATE_FILE = "hub.json"
 _CAPTURES = {CAPTURE_DESKTOP, CAPTURE_TRACKPAD, CAPTURE_NONE}
+CLIENT_TIMEOUT = 10      # drop a device after this many seconds without any message
+TARGET_SILENCE = 6       # bring the pointer home if the device it is on goes quiet this long
+POS_INTERVAL = {"android": 1 / 120, "firetv": 1 / 60}   # pointer updates per second, by platform
+POS_INTERVAL_DEFAULT = 1 / 250
 
 
 def _sanitize_monitors(mons):
@@ -30,6 +34,14 @@ def _sanitize_monitors(mons):
         if 0 < w <= 100_000 and 0 < h <= 100_000:
             out.append((x, y, w, h))
     return out or [(0, 0, 1920, 1080)]
+
+
+def _scale_hint(value):
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return None
+    return v if 0.1 <= v <= 4.0 else None
 
 
 class Hub:
@@ -58,6 +70,10 @@ class Hub:
         self.ui = None
         self._udp = None
         self._tasks = []
+        self._last_seen = {}
+        self._pos_last = {}
+        self._pos_pending = {}
+        self._pos_timers = {}
 
     # ----------------------------------------------------------- lifecycle
     async def start(self):
@@ -86,6 +102,7 @@ class Hub:
             self.ui = WebUI(self, self.ui_bind, self.ui_port)
             self.ui.start()
         self._tasks.append(asyncio.create_task(self._watch_monitors()))
+        self._tasks.append(asyncio.create_task(self._watchdog()))
         self._save_state()
 
     @property
@@ -96,6 +113,9 @@ class Hub:
     async def stop(self):
         for t in self._tasks:
             t.cancel()
+        for timer in self._pos_timers.values():
+            timer.cancel()
+        self._pos_timers.clear()
         if self.agent:
             self.agent.shutdown()
         for ch in list(self.clients.values()):
@@ -120,13 +140,54 @@ class Hub:
             except Exception:
                 log.exception("monitor refresh")
 
+    async def _watchdog(self):
+        """Never leave the pointer stranded on a device that silently went away."""
+        while True:
+            await asyncio.sleep(1)
+            act = self.router.active
+            if not act or act == self.router.controller or act not in self.clients:
+                continue
+            if self.loop.time() - self._last_seen.get(act, self.loop.time()) > TARGET_SILENCE:
+                dev = self.router.devices.get(act)
+                log.warning("%s stopped responding; bringing the pointer back", dev.name if dev else act)
+                self.router.return_home()
+
     # ----------------------------------------------------------- transport
     def _send(self, dev_id, msg):
         if dev_id == self.local_id:
             self.agent.handle(msg)
             return
         ch = self.clients.get(dev_id)
-        if ch:
+        if not ch:
+            return
+        if msg.get("t") == "pos":
+            self._throttle_pos(dev_id, ch, msg)
+            return
+        self._flush_pos(dev_id)  # keep order: latest position before clicks, keys, leave
+        ch.send(msg)
+
+    def _throttle_pos(self, dev_id, ch, msg):
+        """Coalesce pointer updates: raw mice report up to 1000/s, far more than a phone can draw."""
+        dev = self.router.devices.get(dev_id)
+        interval = POS_INTERVAL.get(dev.platform if dev else "", POS_INTERVAL_DEFAULT)
+        now = self.loop.time()
+        wait = self._pos_last.get(dev_id, float("-inf")) + interval - now
+        if wait <= 0 and dev_id not in self._pos_timers:
+            self._pos_last[dev_id] = now
+            ch.send(msg)
+            return
+        self._pos_pending[dev_id] = msg
+        if dev_id not in self._pos_timers:
+            self._pos_timers[dev_id] = self.loop.call_later(max(wait, 0), self._flush_pos, dev_id)
+
+    def _flush_pos(self, dev_id):
+        timer = self._pos_timers.pop(dev_id, None)
+        if timer:
+            timer.cancel()
+        msg = self._pos_pending.pop(dev_id, None)
+        ch = self.clients.get(dev_id)
+        if msg and ch:
+            self._pos_last[dev_id] = self.loop.time()
             ch.send(msg)
 
     async def _on_conn(self, reader, writer):
@@ -153,7 +214,10 @@ class Hub:
             old.close()
             self.router.remove_device(dev.id)
         self.clients[dev.id] = ch
-        self.router.add_device(dev)
+        self._last_seen[dev.id] = self.loop.time()
+        self.router.add_device(dev, scale_hint=_scale_hint(hello.get("scale")))
+        self.router.set_accepting(dev.id, hello.get("accepting", True) is not False,
+                                  str(hello.get("reason") or "")[:80])
         ch.send({"t": "welcome", "hub": self.local_id, "name": self.name})
         if self.preferred_controller == dev.id and dev.capture != CAPTURE_NONE:
             self._try_set_controller(dev.id)
@@ -161,12 +225,16 @@ class Hub:
         log.info("%s (%s) joined from %s", dev.name, dev.platform, peer[0] if peer else "?")
         try:
             while True:
-                msg = await asyncio.wait_for(ch.recv(), 20)
+                msg = await asyncio.wait_for(ch.recv(), CLIENT_TIMEOUT)
+                self._last_seen[dev.id] = self.loop.time()
                 t = msg.get("t")
                 if t == "ping":
                     ch.send({"t": "pong"})
                 elif t == "monitors":
                     self.router.update_monitors(dev.id, _sanitize_monitors(msg.get("monitors")))
+                elif t == "status":
+                    self.router.set_accepting(dev.id, msg.get("accepting") is not False,
+                                              str(msg.get("reason") or "")[:80])
                 elif t == "request_controller":
                     self._try_set_controller(dev.id, remember=True)
                 elif t == "release_controller":
@@ -181,6 +249,11 @@ class Hub:
         finally:
             if self.clients.get(dev.id) is ch:
                 del self.clients[dev.id]
+                self._last_seen.pop(dev.id, None)
+                self._pos_pending.pop(dev.id, None)
+                timer = self._pos_timers.pop(dev.id, None)
+                if timer:
+                    timer.cancel()
                 self.router.remove_device(dev.id)
             ch.close()
 

@@ -130,16 +130,23 @@ def _monitors():
     return [m[0] for m in mons] or [(0, 0, user32.GetSystemMetrics(0), user32.GetSystemMetrics(1))]
 
 
+def _button_event(msg, info):
+    """(button, down) for a low-level mouse button message, else None."""
+    if msg in _BTN_MSGS:
+        return _BTN_MSGS[msg]
+    if msg in (WM_XBUTTONDOWN, WM_XBUTTONUP):
+        return ("x1" if (info.mouseData >> 16) == 1 else "x2"), msg == WM_XBUTTONDOWN
+    return None
+
+
 class WindowsBackend(Backend):
     platform = "windows"
     capture_kind = "desktop"
 
     def __init__(self):
         super().__init__()
-        self._cb = None
         self._thread = None
         self._tid = None
-        self._grabbed = False
         self._pin = (0, 0)
         self._mons = _monitors()
         self._mons_at = time.monotonic()
@@ -158,6 +165,7 @@ class WindowsBackend(Backend):
         self._cb = callback
         if self._thread and self._thread.is_alive():
             return
+        self._reset_capture_state()
         ready = threading.Event()
         self._thread = threading.Thread(target=self._hook_thread, args=(ready,), name="omp-hooks", daemon=True)
         self._thread.start()
@@ -172,6 +180,7 @@ class WindowsBackend(Backend):
             self._thread.join(2)
         self._thread = None
         self._tid = None
+        self._reset_capture_state()
 
     def set_grab(self, on, warp=None):
         if on:
@@ -203,20 +212,20 @@ class WindowsBackend(Backend):
             if kh:
                 user32.UnhookWindowsHookEx(kh)
 
-    def _emit(self, ev):
-        cb = self._cb
-        if cb:
-            cb(ev)
-
     def _mouse_proc(self, n, wparam, lparam):
         if n == 0 and self._cb:
             try:
                 info = ctypes.cast(lparam, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
                 if not info.flags & LLMHF_INJECTED:
-                    if self._grabbed:
-                        self._grabbed_mouse(wparam, info)
+                    btn = _button_event(wparam, info)
+                    if btn:
+                        if self._route_button(*btn):
+                            return 1
+                    elif self._grabbed:
+                        self._grabbed_motion(wparam, info)
                         return 1
-                    if wparam == WM_MOUSEMOVE:
+                    elif wparam == WM_MOUSEMOVE and not self._local_buttons:
+                        # no crossing while a button is held (e.g. dragging a window)
                         self._check_edge(info.pt.x, info.pt.y)
             except Exception:
                 log.exception("mouse hook")
@@ -229,17 +238,11 @@ class WindowsBackend(Backend):
         if side and self._edge.ready(side):
             self._emit({"t": "edge", "side": side, "x": x, "y": y})
 
-    def _grabbed_mouse(self, msg, info):
+    def _grabbed_motion(self, msg, info):
         if msg == WM_MOUSEMOVE:
             dx, dy = info.pt.x - self._pin[0], info.pt.y - self._pin[1]
             if dx or dy:
                 self._emit({"t": "move", "dx": dx, "dy": dy})
-        elif msg in _BTN_MSGS:
-            b, down = _BTN_MSGS[msg]
-            self._emit({"t": "btn", "b": b, "down": down})
-        elif msg in (WM_XBUTTONDOWN, WM_XBUTTONUP):
-            b = "x1" if (info.mouseData >> 16) == 1 else "x2"
-            self._emit({"t": "btn", "b": b, "down": msg == WM_XBUTTONDOWN})
         elif msg in (WM_MOUSEWHEEL, WM_MOUSEHWHEEL):
             delta = ctypes.c_short((info.mouseData >> 16) & 0xFFFF).value / 120.0
             if msg == WM_MOUSEWHEEL:
@@ -248,14 +251,16 @@ class WindowsBackend(Backend):
                 self._emit({"t": "wheel", "dx": delta, "dy": 0})
 
     def _key_proc(self, n, wparam, lparam):
-        if n == 0 and self._grabbed and self._cb:
+        if n == 0 and self._cb:
             try:
                 info = ctypes.cast(lparam, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
                 if not info.flags & LLKHF_INJECTED:
                     name = K.from_windows(info.vkCode, bool(info.flags & LLKHF_EXTENDED))
                     if name:
-                        self._emit({"t": "key", "k": name, "down": wparam in (WM_KEYDOWN, WM_SYSKEYDOWN)})
-                    return 1
+                        if self._route_key(name, wparam in (WM_KEYDOWN, WM_SYSKEYDOWN)):
+                            return 1
+                    elif self._grabbed:
+                        return 1  # unmapped key while remote: never leak it to local apps
             except Exception:
                 log.exception("keyboard hook")
         return user32.CallNextHookEx(None, n, wparam, lparam)

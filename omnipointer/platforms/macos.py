@@ -93,8 +93,6 @@ class MacBackend(Backend):
 
     def __init__(self):
         super().__init__()
-        self._cb = None
-        self._grabbed = False
         self._thread = None
         self._runloop = None
         self._tap = None
@@ -115,6 +113,7 @@ class MacBackend(Backend):
         self._cb = callback
         if self._thread and self._thread.is_alive():
             return
+        self._reset_capture_state()
         ready = threading.Event()
         self._thread = threading.Thread(target=self._tap_thread, args=(ready,), name="omp-tap", daemon=True)
         self._thread.start()
@@ -128,6 +127,7 @@ class MacBackend(Backend):
         if self._thread:
             self._thread.join(2)
         self._thread = None
+        self._reset_capture_state()
 
     def set_grab(self, on, warp=None):
         if on and not self._grabbed:
@@ -164,11 +164,6 @@ class MacBackend(Backend):
         Q.CFRunLoopRun()
         self._runloop = None
 
-    def _emit(self, ev):
-        cb = self._cb
-        if cb:
-            cb(ev)
-
     def _on_event(self, proxy, etype, event, refcon):
         try:
             if etype in _TAP_DISABLED:
@@ -176,12 +171,25 @@ class MacBackend(Backend):
                 return event
             if not self._cb:
                 return event
+            key = self._key_event(etype, event)
+            if key:
+                name, down = key
+                if name == "caps_lock" and etype == Q.kCGEventFlagsChanged:
+                    if not self._grabbed:
+                        return event
+                    self._emit({"t": "key", "k": name, "down": True})
+                    self._emit({"t": "key", "k": name, "down": False})
+                    return None
+                return None if self._route_key(name, down) else event
+            btn = self._button_event(etype, event)
+            if btn:
+                return None if self._route_button(*btn) else event
             if not self._grabbed:
-                if etype in _MOVE_TYPES:
+                if etype in _MOVE_TYPES and not self._local_buttons:
                     loc = Q.CGEventGetLocation(event)
                     self._check_edge(math.floor(loc.x), math.floor(loc.y))
                 return event
-            self._grabbed_event(etype, event)
+            self._grabbed_motion(etype, event)
             return None
         except Exception:
             log.exception("event tap")
@@ -194,38 +202,39 @@ class MacBackend(Backend):
         if side and self._edge.ready(side):
             self._emit({"t": "edge", "side": side, "x": x, "y": y})
 
-    def _grabbed_event(self, etype, event):
+    @staticmethod
+    def _key_event(etype, event):
+        if etype in (Q.kCGEventKeyDown, Q.kCGEventKeyUp):
+            name = K.from_mac(Q.CGEventGetIntegerValueField(event, Q.kCGKeyboardEventKeycode))
+            return (name, etype == Q.kCGEventKeyDown) if name else None
+        if etype == Q.kCGEventFlagsChanged:
+            name = K.from_mac(Q.CGEventGetIntegerValueField(event, Q.kCGKeyboardEventKeycode))
+            if name == "caps_lock":
+                return name, True
+            if name in _MOD_BITS:
+                return name, bool(Q.CGEventGetFlags(event) & _MOD_BITS[name][0])
+        return None
+
+    @staticmethod
+    def _button_event(etype, event):
+        if etype in _BTN_TYPES:
+            return _BTN_TYPES[etype]
+        if etype in (Q.kCGEventOtherMouseDown, Q.kCGEventOtherMouseUp):
+            b = _OTHER_BTN.get(Q.CGEventGetIntegerValueField(event, Q.kCGMouseEventButtonNumber))
+            return (b, etype == Q.kCGEventOtherMouseDown) if b else None
+        return None
+
+    def _grabbed_motion(self, etype, event):
         if etype in _MOVE_TYPES:
             dx = Q.CGEventGetIntegerValueField(event, Q.kCGMouseEventDeltaX)
             dy = Q.CGEventGetIntegerValueField(event, Q.kCGMouseEventDeltaY)
             if dx or dy:
                 self._emit({"t": "move", "dx": dx, "dy": dy})
-        elif etype in _BTN_TYPES:
-            b, down = _BTN_TYPES[etype]
-            self._emit({"t": "btn", "b": b, "down": down})
-        elif etype in (Q.kCGEventOtherMouseDown, Q.kCGEventOtherMouseUp):
-            num = Q.CGEventGetIntegerValueField(event, Q.kCGMouseEventButtonNumber)
-            b = _OTHER_BTN.get(num)
-            if b:
-                self._emit({"t": "btn", "b": b, "down": etype == Q.kCGEventOtherMouseDown})
         elif etype == Q.kCGEventScrollWheel:
             dy = Q.CGEventGetDoubleValueField(event, Q.kCGScrollWheelEventFixedPtDeltaAxis1)
             dx = Q.CGEventGetDoubleValueField(event, Q.kCGScrollWheelEventFixedPtDeltaAxis2)
             if dx or dy:
                 self._emit({"t": "wheel", "dx": dx, "dy": dy})
-        elif etype in (Q.kCGEventKeyDown, Q.kCGEventKeyUp):
-            name = K.from_mac(Q.CGEventGetIntegerValueField(event, Q.kCGKeyboardEventKeycode))
-            if name:
-                self._emit({"t": "key", "k": name, "down": etype == Q.kCGEventKeyDown})
-        elif etype == Q.kCGEventFlagsChanged:
-            code = Q.CGEventGetIntegerValueField(event, Q.kCGKeyboardEventKeycode)
-            name = K.from_mac(code)
-            flags = Q.CGEventGetFlags(event)
-            if name == "caps_lock":
-                self._emit({"t": "key", "k": name, "down": True})
-                self._emit({"t": "key", "k": name, "down": False})
-            elif name in _MOD_BITS:
-                self._emit({"t": "key", "k": name, "down": bool(flags & _MOD_BITS[name][0])})
 
     # ---------------------------------------------------------- injection
     def _flags(self):

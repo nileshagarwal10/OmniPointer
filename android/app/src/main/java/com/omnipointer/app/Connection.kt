@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import org.json.JSONArray
@@ -22,6 +23,7 @@ import kotlin.concurrent.thread
 
 const val HUB_PORT = 47811
 const val DISCOVERY_PORT = 47810
+const val PING_MS = 2000L
 
 object Prefs {
     private fun p(ctx: Context) = ctx.getSharedPreferences("omnipointer", Context.MODE_PRIVATE)
@@ -67,8 +69,48 @@ object OmniHub {
         }
     }
 
+    // Messages from the hub are applied on the main thread in order; consecutive pointer
+    // positions are merged so a fast mouse can never build up a backlog (the "stuck" pointer).
+    private val inbox = java.util.ArrayDeque<JSONObject>()
+    private var drainPosted = false
+
     internal fun deliver(msg: JSONObject) {
-        main.post { service?.handle(msg) }
+        synchronized(inbox) {
+            val last = inbox.peekLast()
+            if (msg.optString("t") == "pos" && last != null && last.optString("t") == "pos") inbox.pollLast()
+            inbox.addLast(msg)
+            if (drainPosted) return
+            drainPosted = true
+        }
+        main.post(drain)
+    }
+
+    private val drain = Runnable {
+        val batch: List<JSONObject>
+        synchronized(inbox) {
+            batch = ArrayList(inbox)
+            inbox.clear()
+            drainPosted = false
+        }
+        val s = service
+        for (m in batch) s?.handle(m)
+    }
+
+    /** Whether this device can show the shared pointer right now; the hub skips it otherwise. */
+    fun availability(ctx: Context): Pair<Boolean, String> {
+        if (service == null) return false to "accessibility off"
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
+        return if (pm.isInteractive) true to "" else false to "screen off"
+    }
+
+    fun reportStatus(ctx: Context) {
+        val (ok, reason) = availability(ctx)
+        send(JSONObject().put("t", "status").put("accepting", ok).put("reason", reason))
+    }
+
+    fun reportScreen(ctx: Context) {
+        val (w, h) = screenSize(ctx)
+        send(JSONObject().put("t", "monitors").put("monitors", JSONArray().put(JSONArray(listOf(0, 0, w, h)))))
     }
 }
 
@@ -131,7 +173,7 @@ class Connection(private val ctx: Context, private val code: String, private val
         socket = s
         s.tcpNoDelay = true
         s.connect(InetSocketAddress(host, port), 5000)
-        s.soTimeout = 20_000
+        s.soTimeout = 10_000
         val ch = Crypto.clientHandshake(s, master)
         ch.send(hello())
         val welcome = try { ch.recv() } catch (e: java.io.EOFException) {
@@ -143,7 +185,7 @@ class Connection(private val ctx: Context, private val code: String, private val
         thread(name = "omp-ping", isDaemon = true) {
             try {
                 while (channel === ch) {
-                    Thread.sleep(5000)
+                    Thread.sleep(PING_MS)  // the hub frees the pointer if a device goes quiet
                     if (channel === ch) ch.send(JSONObject().put("t", "ping"))
                 }
             } catch (_: Exception) {}
@@ -157,13 +199,18 @@ class Connection(private val ctx: Context, private val code: String, private val
     private fun hello(): JSONObject {
         val tv = ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
         val (w, h) = screenSize(ctx)
-        return JSONObject()
-            .put("t", "hello").put("v", 1)
+        val (accepting, reason) = OmniHub.availability(ctx)
+        val msg = JSONObject()
+            .put("t", "hello").put("v", 2)
             .put("id", Prefs.deviceId(ctx))
             .put("name", Prefs.name(ctx))
             .put("platform", if (tv) "firetv" else "android")
             .put("capture", if (tv) "none" else "trackpad")
             .put("monitors", JSONArray().put(JSONArray(listOf(0, 0, w, h))))
+            .put("accepting", accepting).put("reason", reason)
+        // Phones have dense screens: start them at their dp size so the pointer speed feels natural.
+        if (!tv) msg.put("scale", 1.0 / ctx.resources.displayMetrics.density)
+        return msg
     }
 
     private fun discover(tag: String): Pair<String, Int>? {

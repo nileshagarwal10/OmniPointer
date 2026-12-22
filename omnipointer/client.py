@@ -13,7 +13,7 @@ from .platforms import get_backend
 
 log = logging.getLogger("omnipointer.client")
 
-PING_INTERVAL = 5
+PING_INTERVAL = 2  # the hub returns the pointer if the device it is on goes quiet for ~6 s
 
 
 class Client:

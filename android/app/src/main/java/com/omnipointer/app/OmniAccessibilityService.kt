@@ -2,7 +2,11 @@ package com.omnipointer.app
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -11,13 +15,17 @@ import android.graphics.PixelFormat
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.FrameLayout
 import android.widget.Toast
 import org.json.JSONObject
 import kotlin.math.hypot
@@ -30,8 +38,10 @@ import kotlin.math.min
  */
 class OmniAccessibilityService : AccessibilityService() {
     private lateinit var wm: WindowManager
-    private var cursor: View? = null
-    private lateinit var lp: WindowManager.LayoutParams
+    private val ui = Handler(Looper.getMainLooper())
+    private var overlay: FrameLayout? = null
+    private var cursor: CursorView? = null
+    private val origin = IntArray(2)
     private var x = 0f
     private var y = 0f
     private var visible = false
@@ -48,22 +58,48 @@ class OmniAccessibilityService : AccessibilityService() {
     private var hWheelAcc = 0f
     private var wheelPending = false
 
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (i.action == Intent.ACTION_SCREEN_OFF) { showCursor(false); releaseAll() }
+            OmniHub.reportStatus(this@OmniAccessibilityService)
+        }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         OmniHub.service = this
-        createCursor()
+        val filter = IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(screenReceiver, filter)
         OmniHub.connectIfConfigured(this)
+        OmniHub.reportStatus(this)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        OmniHub.reportScreen(this)   // rotation changes the screen size the hub maps onto
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        shutdown()
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
-        if (OmniHub.service === this) OmniHub.service = null
-        cursor?.let { try { wm.removeView(it) } catch (_: Exception) {} }
-        cursor = null
+        shutdown()
         super.onDestroy()
+    }
+
+    private fun shutdown() {
+        if (OmniHub.service !== this) return
+        OmniHub.service = null
+        try { unregisterReceiver(screenReceiver) } catch (_: Exception) {}
+        showCursor(false)
+        OmniHub.reportStatus(this)   // "accessibility off": the hub stops sending the pointer here
     }
 
     fun handle(msg: JSONObject) {
@@ -84,6 +120,8 @@ class OmniAccessibilityService : AccessibilityService() {
         private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK; style = Paint.Style.STROKE; strokeWidth = 3f
         }
+        val tipX get() = 2 * width / 24f
+        val tipY get() = 1 * height / 24f
         override fun onDraw(canvas: Canvas) {
             val s = width / 24f
             val p = Path().apply {
@@ -95,33 +133,69 @@ class OmniAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun createCursor() {
-        val size = (28 * resources.displayMetrics.density).toInt()
-        lp = WindowManager.LayoutParams(
-            size, size,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT,
-        ).apply { gravity = Gravity.TOP or Gravity.START }
-        if (Build.VERSION.SDK_INT >= 28) {
-            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        }
-        cursor = CursorView(this).also { it.visibility = View.GONE; wm.addView(it, lp) }
+    /**
+     * The cursor lives in a full-screen, click-through overlay that exists only while the pointer is
+     * on this device. Moving it is a cheap translation (no window relayout per mouse event), and the
+     * overlay keeps the screen awake so the display can't time out under the pointer.
+     */
+    private fun showCursor(show: Boolean) {
+        if (show == visible) return
+        visible = show
+        if (show) attachOverlay() else detachOverlay()
     }
 
-    private fun showCursor(show: Boolean) {
-        visible = show
-        cursor?.visibility = if (show) View.VISIBLE else View.GONE
+    private fun attachOverlay() {
+        if (overlay != null || !::wm.isInitialized) return
+        val size = (26 * resources.displayMetrics.density).toInt()
+        val root = FrameLayout(this)
+        val cv = CursorView(this)
+        root.addView(cv, FrameLayout.LayoutParams(size, size))
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.TOP or Gravity.START }
+        if (Build.VERSION.SDK_INT >= 30) {
+            lp.fitInsetsTypes = 0
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        } else if (Build.VERSION.SDK_INT >= 28) {
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        root.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            v.getLocationOnScreen(origin)   // compensate if the system offsets the overlay
+            placeCursor()
+        }
+        try {
+            wm.addView(root, lp)
+        } catch (e: Exception) {
+            Log.w("OmniPointer", "cannot show cursor", e)
+            return
+        }
+        overlay = root
+        cursor = cv
+        placeCursor()
+    }
+
+    private fun detachOverlay() {
+        overlay?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        overlay = null
+        cursor = null
+    }
+
+    private fun placeCursor() {
+        val cv = cursor ?: return
+        cv.translationX = x - origin[0] - cv.tipX
+        cv.translationY = y - origin[1] - cv.tipY
     }
 
     private fun moveTo(nx: Float, ny: Float) {
         x = nx; y = ny
         if (!visible) showCursor(true)
         if (leftDown) dragPath.add(x to y)
-        val c = cursor ?: return
-        lp.x = x.toInt(); lp.y = y.toInt()
-        try { wm.updateViewLayout(c, lp) } catch (_: Exception) {}
+        placeCursor()
     }
 
     // ----------------------------------------------------------------- pointer
@@ -159,7 +233,7 @@ class OmniAccessibilityService : AccessibilityService() {
         wheelAcc += dy; hWheelAcc += dx
         if (wheelPending) return
         wheelPending = true
-        cursor?.postDelayed({
+        ui.postDelayed({
             wheelPending = false
             val (w, h) = screenSize(this)
             val vy = (wheelAcc * h * 0.12f).coerceIn(-h * 0.6f, h * 0.6f)
@@ -169,7 +243,7 @@ class OmniAccessibilityService : AccessibilityService() {
             val sx = x.coerceIn(1f, w - 2f); val sy = y.coerceIn(1f, h - 2f)
             val ex = (sx + vx).coerceIn(1f, w - 2f); val ey = (sy + vy).coerceIn(1f, h - 2f)
             stroke(listOf(sx to sy, ex to ey), 120)
-        }, 60) ?: run { wheelPending = false }
+        }, 60)
     }
 
     // ---------------------------------------------------------------- keyboard

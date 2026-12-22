@@ -4,6 +4,9 @@ from __future__ import annotations
 import logging
 import time
 
+from ..hotkeys import HotkeyMatcher
+from ..hotkeys import to_message as hotkey_message
+
 log = logging.getLogger("omnipointer.backend")
 
 
@@ -53,6 +56,14 @@ class Backend:
     def __init__(self):
         self._held_keys: set[str] = set()
         self._held_buttons: set[str] = set()
+        # capture side (controller): set by start_capture/set_grab, read on the hook thread
+        self._cb = None
+        self._grabbed = False
+        self.hotkeys = HotkeyMatcher()
+        self._local_keys: set[str] = set()     # pressed while local: the OS must see the release
+        self._remote_keys: set[str] = set()    # pressed while grabbed: the OS must never see the release
+        self._local_buttons: set[str] = set()
+        self._remote_buttons: set[str] = set()
 
     # ------------------------------------------------------------- info
     def monitors(self) -> list[tuple[int, int, int, int]]:
@@ -67,6 +78,61 @@ class Backend:
 
     def set_grab(self, on: bool, warp=None) -> None:
         pass
+
+    def _emit(self, ev) -> None:
+        cb = self._cb
+        if cb:
+            cb(ev)
+
+    def _route_key(self, name: str, down: bool) -> bool:
+        """Decide what happens to a physical key event. Returns True to swallow it.
+
+        Shortcuts are recognised in both modes. While grabbed, keys go to the remote device,
+        except releases of keys the local OS saw being pressed. While local, keys go to the OS,
+        except releases of keys that were pressed on a remote device.
+        """
+        action, eat = self.hotkeys.feed(name, down)
+        if action:
+            self._emit(hotkey_message(action))
+            return True
+        if eat:
+            return True
+        if self._grabbed:
+            if name in self._local_keys:
+                if not down:
+                    self._local_keys.discard(name)
+                    return False
+                return True  # auto-repeat of a key held down before the pointer left
+            (self._remote_keys.add if down else self._remote_keys.discard)(name)
+            self._emit({"t": "key", "k": name, "down": down})
+            return True
+        if name in self._remote_keys:
+            if not down:
+                self._remote_keys.discard(name)
+            return True
+        (self._local_keys.add if down else self._local_keys.discard)(name)
+        return False
+
+    def _route_button(self, b: str, down: bool) -> bool:
+        """Same pairing rules as _route_key for mouse buttons. Returns True to swallow."""
+        if self._grabbed:
+            if b in self._local_buttons and not down:
+                self._local_buttons.discard(b)
+                return False
+            (self._remote_buttons.add if down else self._remote_buttons.discard)(b)
+            self._emit({"t": "btn", "b": b, "down": down})
+            return True
+        if b in self._remote_buttons:
+            if not down:
+                self._remote_buttons.discard(b)
+            return True
+        (self._local_buttons.add if down else self._local_buttons.discard)(b)
+        return False
+
+    def _reset_capture_state(self) -> None:
+        self.hotkeys.reset()
+        for s in (self._local_keys, self._remote_keys, self._local_buttons, self._remote_buttons):
+            s.clear()
 
     # --------------------------------------------------------- injection
     def move_to(self, x: int, y: int) -> None:
