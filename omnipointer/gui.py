@@ -311,7 +311,8 @@ class App:
         self._muted(f, "In System Settings → Privacy & Security, turn on OmniPointer in both lists, so it can "
                        "use this Mac's mouse and keyboard. Then press Restart sharing.").pack(anchor="w")
         self.perm_rows = {}
-        for name, pane, label in (("Accessibility", "Privacy_Accessibility", "Accessibility"),
+        for name, pane, label in (("Accessibility", "Privacy_Accessibility",
+                                   "Accessibility (on newer macOS: Device Control and Data Access)"),
                                   ("Input Monitoring", "Privacy_ListenEvent", "Input Monitoring")):
             row = ttk.Frame(f)
             row.pack(fill="x", pady=(self.px(4), 0))

@@ -15,7 +15,7 @@
   const ua = navigator.userAgent;
   const os = /Android|AFT|Silk/i.test(ua) ? "android" : /Mac/i.test(ua) && !/iPhone|iPad/.test(ua) ? "macos"
     : /Win/i.test(ua) ? "windows" : /Linux|X11/i.test(ua) ? "linux" : null;
-  const names = { windows: "Download for Windows", macos: "Get it for macOS", android: "Download for Android", linux: "Get it for Linux" };
+  const names = { windows: "Download for Windows", macos: "Download for Mac", android: "Download for Android", linux: "Get it for Linux" };
 
   let manifest = null;
   try { manifest = await (await fetch("downloads/manifest.json", { cache: "no-store" })).json(); } catch { /* offline preview */ }

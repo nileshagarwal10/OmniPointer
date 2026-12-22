@@ -16,72 +16,66 @@ It works like Mouse Without Borders, but across platforms. Move the pointer past
 
 | Term | Meaning |
 |---|---|
-| **Hub** (the "server") | Any Windows/Mac/Linux machine running `omnipointer host`. It creates the **Group ID**, serves the layout page, and routes input. |
+| **Hub** (the "server") | Any Windows/Mac/Linux computer running OmniPointer as **Host** (or `omnipointer host`). It creates the **Group ID**, serves the layout page, and routes input. |
 | **Group ID** | A code like `K7QX2-MZP9A`. Devices that know it can join, and it is also the encryption secret. |
 | **Controller** | The device whose physical mouse and keyboard are shared. By default this is the hub. Click **"Use this mouse & keyboard"** on any device in the layout page to make it the controller, or open the Android app's trackpad to use a phone. |
 | **Target** | Any device the pointer is currently on. |
 
 ## Install
 
-**Windows** (no Python needed). In PowerShell:
+**Windows 10 / 11**: download **`OmniPointer-Windows.msi`** from the website and open it. It installs OmniPointer for your user only (no administrator needed) into `%LOCALAPPDATA%\Programs\OmniPointer`, with Start menu and desktop shortcuts. If Windows says *"Windows protected your PC"*, choose **More info → Run anyway**: the installer isn't signed with a paid certificate. To install or update from PowerShell instead:
 
 ```powershell
 irm http://10.0.0.18/omnipointer/downloads/install-windows.ps1 | iex
 ```
 
-This installs to `%LOCALAPPDATA%\Programs\OmniPointer` with Start Menu and Desktop shortcuts. Run the same command again to update. The installer checks the download against the website's checksum. If OmniPointer is running, the installer closes it, updates it, and starts it again with the same options; a hub started from the menu comes back as a hub. You can also unzip `OmniPointer-Windows-x64-portable.zip` and run `OmniPointer.exe`.
-On work PCs, Microsoft Defender may not let a script start a program it has just downloaded, so the restart can fail with "Access is denied". The update itself is done: start OmniPointer from the Start Menu.
-Only use the single-file `OmniPointer-Windows-x64.exe` on personal PCs. It unpacks DLLs into `%TEMP%`, and Application Control policies on managed PCs block that with the error *"Bad Image … ucrtbase.dll (0xc0e90002)"*.
+It checks the download against the website's checksum, closes OmniPointer if it's running, installs the MSI and opens OmniPointer again, which picks up where it left off (Host or Join). It also replaces installs made by its versions before 0.3.0.
+`OmniPointer.exe` is the app; `OmniPointer.com` next to it is the command line, so `omnipointer host` in a terminal works too. Also on the website: `OmniPointer-Windows-x64-portable.zip` (unzip and run `OmniPointer.exe`) and the single-file command-line `OmniPointer-Windows-x64.exe`. Only use the single file on personal PCs: it unpacks DLLs into `%TEMP%`, and Application Control policies on managed PCs block that with *"Bad Image … ucrtbase.dll (0xc0e90002)"*.
 
-**macOS** (needs Python 3.10+). In Terminal:
+**macOS 11+ (Apple Silicon)**: download **`OmniPointer-macOS.dmg`**, open it and drag OmniPointer to Applications.
+* The first time you open it, macOS says it can't check the app for malicious software (it isn't notarized by Apple). Open *System Settings → Privacy & Security*, scroll down and click **Open Anyway** next to OmniPointer. Do this again after each update you download.
+* When you start sharing, OmniPointer asks for **Accessibility** and **Input Monitoring**. Turn on **OmniPointer** in both lists under *System Settings → Privacy & Security* (newer macOS calls Accessibility **Device Control and Data Access**), then press **Restart sharing** in its window. Updates keep these permissions.
+
+Intel Macs, and the command line on any Mac (needs Python 3.10+):
 
 ```bash
 curl -fsSL http://10.0.0.18/omnipointer/downloads/install-macos.sh | bash
 ```
 
-This installs to `~/.omnipointer` and links the `omnipointer` command into `/usr/local/bin`, or into `~/.local/bin`, which it adds to your PATH in `~/.zprofile` (or your bash profile). Open a new Terminal window to use it. The installer also asks macOS for the permissions described below.
+This installs to `~/.omnipointer` and links the `omnipointer` command into `/usr/local/bin`, or into `~/.local/bin`, which it adds to your PATH in `~/.zprofile` (or your bash profile). Open a new Terminal window to use it. Started from Terminal, it's Terminal that needs the two permissions: run `omnipointer permissions` to check, and if Terminal isn't listed, add it with the **+** button. `omnipointer gui` opens the app's window.
 
-You can also install the Python package:
-
-**Windows / macOS / Linux** (Python 3.10+):
+You can also install the Python package on Windows, macOS or Linux (Python 3.10+):
 
 ```bash
 pip install ./OmniPointer            # or: pip install website/downloads/omnipointer-*.whl (after scripts\build.ps1)
 ```
 
-* **macOS**: OmniPointer needs **Accessibility** and **Input Monitoring**. The installer, `omnipointer host` and `omnipointer join` ask macOS for them, which adds your Terminal to both lists in *System Settings → Privacy & Security* (an app isn't listed until it asks). Turn Terminal on in both lists, then quit and reopen it. Newer macOS versions call the Accessibility list **Device Control and Data Access**. Run `omnipointer permissions` to check at any time. If Terminal still isn't listed, add it with the **+** button.
-* **Windows**: allow Python through the firewall when asked (Private networks).
+* **Windows**: allow OmniPointer through the firewall when asked (Private networks).
 * **Linux (X11)**: joins as a target only (it can receive input but can't share its own mouse). `pynput` is installed automatically.
 
-**Android / Fire TV**: download `OmniPointer-Android.apk` from the website. The easiest setup is from a Windows PC on the same Wi-Fi:
+**Android phones & tablets, Fire TV, Android TV**: add them from a computer: in the OmniPointer window, choose **Add a phone or TV…** (on the hub, or on any computer that joined it). It installs the Android app that comes with the desktop app, switches on its accessibility service and joins the device to your group, so nothing has to be typed on the device.
+* **Fire TV / Android TV**: turn on *Settings → My Fire TV → Developer options → ADB debugging*. If Developer options is missing, go to *My Fire TV → About* and select the device name 7 times. Enter the TV's IP address (*My Fire TV → About → Network*) and choose **Allow** when the TV asks *"Allow USB debugging?"*, with *Always allow* ticked. Done from the hub, that one Allow also gives the TV every keyboard key (below); from another computer, the TV asks once more, for the hub. This uses OmniPointer's own ADB client, so nothing is downloaded.
+* **Phone or tablet**: turn on Developer options (*Settings → About phone → Software information → tap Build number 7 times*). Then either turn on *Wireless debugging* (Android 11+, same Wi-Fi), tap *Pair device with pairing code* and enter the pairing address and code it shows, plus the address at the top of the Wireless debugging screen; or turn on *USB debugging* and use a cable. For phones, OmniPointer downloads Google's `adb` tool once, from Google: its license doesn't allow shipping it inside other apps.
+* Fire OS can only switch on another app's accessibility service over ADB, which is why the TV needs ADB debugging. With the `WRITE_SECURE_SETTINGS` permission granted during setup, the app turns its service back on after reboots and updates.
 
-```powershell
-irm http://10.0.0.18/omnipointer/downloads/setup-android.ps1 | iex
-```
-
-The script gets `adb` if needed, then installs the app over ADB (Fire TV by IP address, a phone by USB), grants it `WRITE_SECURE_SETTINGS`, and switches on its accessibility service. With that permission the app turns the service back on after reboots and updates.
-* **Fire TV needs this.** Fire OS only lists Amazon's own features under Accessibility, so OmniPointer can't be switched on from the TV. First turn on *Settings → My Fire TV → Developer options → ADB debugging*. If Developer options is missing, go to *My Fire TV → About* and select the device name 7 times. The app shows the TV's IP address.
-* On a phone you can also just open the APK. If **Play Protect** says *"App blocked to protect your device"*, it's because Play Protect blocks sideloaded apps that use Accessibility. Use the script, or temporarily turn off *Play Store → Play Protect → ⚙ → Scan apps with Play Protect* while you install.
-* On **Android 13+**, go to *App info → ⋮ → Allow restricted settings* before enabling the accessibility service. The app has a button for this. The script makes this step unnecessary.
-* **Full keyboard on Fire TV / Android TV.** Before Android 13, an accessibility service can't press arrow keys, OK or Back in other apps, so at first the keyboard only types into text boxes. Select **Enable all keyboard keys** in the app (the setup script does this for you), or **Enable all keys** on the TV's card in the layout page. The TV asks *"Allow USB debugging?"*. Tick *Always allow* and choose OK. A small helper then runs through the TV's ADB debugging, the way scrcpy does, so every key works like a USB keyboard: arrows, Enter = OK, Esc = Back, Menu, and typing anywhere. The mouse wheel also scrolls for real. ADB debugging must stay on.
+Or set up by hand: download `OmniPointer-Android.apk` from the website, open the app, enter the Group ID, tap **Connect**, then **Enable cursor & input** and turn on the *OmniPointer* accessibility service. From a Windows PC without the app, `irm http://10.0.0.18/omnipointer/downloads/setup-android.ps1 | iex` does the same as **Add a phone or TV**.
+* If **Play Protect** says *"App blocked to protect your device"*, it's because Play Protect blocks sideloaded apps that use Accessibility. Use **Add a phone or TV**, or temporarily turn off *Play Store → Play Protect → ⚙ → Scan apps with Play Protect* while you install.
+* On **Android 13+**, go to *App info → ⋮ → Allow restricted settings* before enabling the accessibility service. The app has a button for this. Setting up from a computer makes this step unnecessary.
+* **Full keyboard on Fire TV / Android TV.** Before Android 13, an accessibility service can't press arrow keys, OK or Back in other apps, so at first the keyboard only types into text boxes. **Add a phone or TV** turns on every key. Otherwise select **Enable all keyboard keys** in the app, or **Enable all keys** on the TV's card in the layout page. The TV asks *"Allow USB debugging?"*. Tick *Always allow* and choose OK. A small helper then runs through the TV's ADB debugging, the way scrcpy does, so every key works like a USB keyboard: arrows, Enter = OK, Esc = Back, Menu, and typing anywhere. The mouse wheel also scrolls for real. ADB debugging must stay on.
   * Fire OS 7.6.6.9 / 8.1.0.3 and later close ADB connections that come from the TV itself. On those, the hub connects to the TV's ADB over Wi-Fi with its own key (`~/.omnipointer/adbkey`), starts the helper and sends it the keys. The TV must be connected to the hub when you enable it.
   * The helper comes back by itself after the TV or the hub restarts.
 To rebuild it: `cd android && gradlew assembleDebug` (needs JDK 17 and the Android SDK). Unit tests: `gradlew testDebugUnitTest`.
 
 ## Use
 
-1. **Start the hub** on the machine you want as the server:
-   ```bash
-   omnipointer host
-   ```
-   It prints the **Group ID** and opens the layout page (`http://127.0.0.1:47812/?t=…`).
-2. **Join from every other device** on the same Wi-Fi:
+1. **Start the hub**: open OmniPointer on the computer you want as the server, choose **Host** and press **Start**. Its window shows the **Group ID** and the devices in the group. (Command line: `omnipointer host`, which prints the Group ID and opens the layout page.)
+2. **Join from every other computer** on the same Wi-Fi: open OmniPointer, choose **Join**, enter the Group ID and press **Start**. Enter the hub's IP address too if it isn't found by itself (UDP discovery blocked on your network). Add phones and TVs with **Add a phone or TV…**. On the command line:
    ```bash
    omnipointer join K7QX2-MZP9A          # the Group ID is remembered, so next time just: omnipointer join
    omnipointer join K7QX2-MZP9A --host 192.168.1.20   # if UDP discovery is blocked on your network
    ```
-   On Android / Fire TV, open the app, enter the Group ID, tap **Connect**, then tap **Enable cursor & input** and turn on the *OmniPointer* accessibility service.
-3. **Arrange the screens**: drag each device's screen in the layout page so it matches where it sits on your desk. Edges snap together, and a **blue line** marks every edge where the pointer crosses to another device. If two screens have no blue line between them, drag one until it snaps against the other. A screen dropped on top of another slides out until they just touch. Each screen shows a live preview, which you can turn off with **Screen previews**. Click **Identify** to flash a device's name on its screen, and watch the green glow and red dot to see where the pointer is.
+   * Closing the window keeps OmniPointer sharing in the background; open it again from the Start menu or the Dock. **Quit** stops it. Tick **Start OmniPointer when I sign in** to have it start, in the background, every time you sign in: it resumes as Host or Join.
+3. **Arrange the screens**: click **Arrange screens…** in the hub's window to open the layout page, and drag each device's screen so it matches where it sits on your desk. Edges snap together, and a **blue line** marks every edge where the pointer crosses to another device. If two screens have no blue line between them, drag one until it snaps against the other. A screen dropped on top of another slides out until they just touch. Each screen shows a live preview, which you can turn off with **Screen previews**. Click **Identify** to flash a device's name on its screen, and watch the green glow and red dot to see where the pointer is.
 4. **Test it**: push the mouse into an edge that touches another screen. The pointer and keyboard now control that device, and on Windows the PC's own cursor is hidden until the pointer comes back. To come back, push a little past the edge. A twitch or a curving hand right after crossing doesn't send the pointer back: for 0.3 s after it arrives, it can't return to the device it just left.
    * **Shortcuts**, which work on the controller's keyboard wherever the pointer is:
 
@@ -143,34 +137,41 @@ Phones can also be the **controller**: **"Use this phone as trackpad & keyboard"
 The download site lives in `website/`, and the NAS copy is at **http://10.0.0.18/omnipointer/**.
 
 ```powershell
-.\scripts\build.ps1        # builds into website\downloads: Windows .exe + portable .zip (PyInstaller), Android .apk, wheel,
-                           # macOS/Linux install scripts, source zip, plus manifest.json (sizes + SHA-256)
+.\scripts\build.ps1        # builds into website\downloads: the Windows app (.msi, portable .zip, single-file .exe),
+                           # Android .apk, wheel, install scripts, source zip, plus manifest.json (sizes + SHA-256)
+.\scripts\release.ps1      # GitHub release with those files; waits for the macOS app (below), adds it, deploys the site
 .\scripts\deploy-nas.ps1   # mirrors website\ to \\10.0.0.18\web\omnipointer and adds a tile to the NAS homepage
 ```
 
-`build.ps1 -BaseUrl <url>` changes the URL baked into the install scripts. Building the APK needs JDK 17 and the Android SDK, and the `.exe` needs `pip install pyinstaller`.
+`build.ps1 -BaseUrl <url>` changes the URL baked into the install scripts. Building the APK needs JDK 17 and the Android SDK, and the app needs `pip install pyinstaller` (`packaging\windows.spec`). The MSI is made with the WiX Toolset v3, which `build.ps1` downloads the first time (`packaging\windows\OmniPointer.wxs`; `scripts\make_wxs_files.py` lists the app's files with stable component IDs). The APK is built first because the desktop app ships it.
+
+The macOS app is built on a Mac by GitHub Actions (`.github/workflows/macos.yml`, `packaging/macos.spec`) when a release is published: it smoke-tests the app, makes `OmniPointer-macOS.dmg` and attaches it to the release. It signs the app with a self-made certificate kept in the repository secrets `MACOS_CERT_P12` / `MACOS_CERT_PASSWORD`, so that macOS keeps the app's permissions across updates (an ad hoc signature changes with every build). Run it by hand from the Actions tab to try a branch. Icons and installer pictures come from `scripts\make_icons.py`.
 
 ## Logs
 
-`host` and `join` write `~/.omnipointer/logs/omnipointer.log` (`%USERPROFILE%\.omnipointer\logs` on Windows). It's rotated at 2 MB and keeps 3 old files. The log records the version, the displays, devices joining and leaving with their layout, every time the pointer moves between devices (with the reason and coordinates), and pushes against an edge where no device is placed, or where the device there is offline or has its screen off (at most one line per edge every 5 seconds). Run with `-v` (for example `omnipointer -v host`) for more detail.
+The app, `host` and `join` write `~/.omnipointer/logs/omnipointer.log` (`%USERPROFILE%\.omnipointer\logs` on Windows; the app's **Logs** button opens the folder). It's rotated at 2 MB and keeps 3 old files. The log records the version, the displays, devices joining and leaving with their layout, every time the pointer moves between devices (with the reason and coordinates), and pushes against an edge where no device is placed, or where the device there is offline or has its screen off (at most one line per edge every 5 seconds). Run with `-v` (for example `omnipointer -v host`) for more detail.
 
 ## Development
 
 ```bash
-python -m unittest discover -s tests        # router, key tables, crypto, full hub+client end-to-end
+python -m unittest discover -s tests        # router, key tables, crypto, ADB, the app window, full hub+client end-to-end
 python -m omnipointer host --backend fake   # dry run without touching your real mouse
+python -m omnipointer gui                   # the app window, from source
 ```
 
 Layout of the code:
 
+* `omnipointer/gui.py`, `runtime.py`, `autostart.py`: the desktop app (a Tk window; the hub or client runs on a background thread; start at sign-in)
+* `omnipointer/android_setup.py`: "Add a phone or TV": installs and switches on the Android app over ADB (`android/.../SetupActivity.kt` receives the group's details)
 * `omnipointer/layout.py`: the screen geometry and routing state machine (pure logic, fully unit-tested)
 * `omnipointer/hub.py`, `client.py`, `agent.py`: networking and device roles
 * `omnipointer/files.py`: file transfers (chunked, flow-controlled, mirrored in `android/.../Transfers.kt`)
-* `omnipointer/adb.py`, `tvinput.py`: the hub's ADB link that gives Fire TVs every key
+* `omnipointer/adb.py`, `tvinput.py`: OmniPointer's own ADB client (commands and app installs over the network), and the hub's link that gives Fire TVs every key
 * `omnipointer/crypto.py`: wire protocol (mirrored in `android/.../Crypto.kt`)
 * `omnipointer/platforms/`: Windows (low-level hooks + SendInput via ctypes, clipboard in `winclip.py`), macOS (Quartz event tap, NSPasteboard), Linux (pynput), fake
 * `omnipointer/web/`: the drag-and-drop layout page
 * `android/`: Android / Fire TV app (Kotlin; accessibility service plus trackpad)
+* `packaging/`, `.github/workflows/`: the Windows MSI and the macOS app
 
 ## Known limitations
 
@@ -179,3 +180,5 @@ Layout of the code:
 * Android has no public API to inject a real mouse, so clicks are tap gestures and typing goes through accessibility. Some apps and games ignore these.
 * Android and Fire TV can't be the **hub**. A phone can be the **controller** through the trackpad screen. Fire TV is a target only.
 * Discovery assumes broadcast works on your Wi-Fi. If it doesn't (guest networks, client isolation), use `--host <hub-ip>`.
+* The apps aren't signed by a certificate authority: Windows SmartScreen and macOS Gatekeeper warn the first time (see Install). The Mac app is built for Apple Silicon; Intel Macs use the install script.
+* **Add a phone or TV** needs ADB debugging on the device. Phones also need Google's `adb` tool, which is downloaded from Google the first time.
