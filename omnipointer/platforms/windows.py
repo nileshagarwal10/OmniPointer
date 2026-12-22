@@ -139,6 +139,16 @@ def _button_event(msg, info):
     return None
 
 
+def _cursor_pos():
+    pt = wintypes.POINT()
+    user32.GetCursorPos(ctypes.byref(pt))
+    return pt.x, pt.y
+
+
+def _set_cursor_pos(x, y):
+    user32.SetCursorPos(int(x), int(y))
+
+
 class WindowsBackend(Backend):
     platform = "windows"
     capture_kind = "desktop"
@@ -148,6 +158,11 @@ class WindowsBackend(Backend):
         self._thread = None
         self._tid = None
         self._pin = (0, 0)
+        self._pin_slack = 200
+        self._pending_warp = None
+        self._get_cursor = _cursor_pos        # replaceable in tests, so they never move the real cursor
+        self._set_cursor = _set_cursor_pos
+        self._big_move_logged = 0.0
         self._mons = _monitors()
         self._mons_at = time.monotonic()
         self._edge = EdgeThrottle()
@@ -183,15 +198,27 @@ class WindowsBackend(Backend):
         self._reset_capture_state()
 
     def set_grab(self, on, warp=None):
+        # Only the routing flag changes here. The cursor itself is moved on the hook thread, inside the
+        # hook callback, where no mouse event can be in flight. Moving it from this thread raced with
+        # events Windows had already computed from the old position: Windows then put the cursor back,
+        # every later move was measured from the wrong place, and the remote pointer drifted into a
+        # corner and stuck there.
         if on:
             m = self._mons[0]
             self._pin = (m[0] + m[2] // 2, m[1] + m[3] // 2)
+            self._pin_slack = max(16, min(m[2], m[3]) // 4)
+            self._pending_warp = None
             self._grabbed = True
-            user32.SetCursorPos(*self._pin)
+            log.debug("grab on (cursor parks at %s on the next mouse event)", self._pin)
         else:
             self._grabbed = False
             if warp:
-                user32.SetCursorPos(int(warp[0]), int(warp[1]))
+                target = (int(warp[0]), int(warp[1]))
+                if self._thread and self._thread.is_alive():
+                    self._pending_warp = target
+                else:
+                    self._set_cursor(*target)
+            log.debug("grab off, warp to %s", warp)
 
     def _hook_thread(self, ready):
         self._tid = kernel32.GetCurrentThreadId()
@@ -217,6 +244,13 @@ class WindowsBackend(Backend):
             try:
                 info = ctypes.cast(lparam, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
                 if not info.flags & LLMHF_INJECTED:
+                    if not self._grabbed and self._pending_warp is not None:
+                        # Pointer came home: place the cursor where it re-entered this screen.
+                        target, self._pending_warp = self._pending_warp, None
+                        self._set_cursor(*target)
+                        self._edge_hold = True   # don't bounce straight back across the same edge
+                        if wparam == WM_MOUSEMOVE:
+                            return 1  # this move was computed from the parked cursor; drop it
                     btn = _button_event(wparam, info)
                     if btn:
                         if self._route_button(*btn):
@@ -235,14 +269,27 @@ class WindowsBackend(Backend):
         if time.monotonic() - self._mons_at > 3:
             self._mons, self._mons_at = _monitors(), time.monotonic()
         side = edge_side(self._mons, x, y)
+        if self._edge_hold:
+            if side is None:
+                self._edge_hold = False  # left the edge: crossing is armed again
+            return
         if side and self._edge.ready(side):
             self._emit({"t": "edge", "side": side, "x": x, "y": y})
 
     def _grabbed_motion(self, msg, info):
         if msg == WM_MOUSEMOVE:
-            dx, dy = info.pt.x - self._pin[0], info.pt.y - self._pin[1]
+            # Windows computed pt from the cursor's current position, so measure the move from there,
+            # not from where we believe we parked it: exact even if something moved the cursor.
+            cx, cy = self._get_cursor()
+            dx, dy = info.pt.x - cx, info.pt.y - cy
             if dx or dy:
+                if abs(dx) + abs(dy) > 1000 and time.monotonic() - self._big_move_logged > 5:
+                    self._big_move_logged = time.monotonic()
+                    log.warning("unusually large mouse move (%d, %d) at %s", dx, dy, (cx, cy))
                 self._emit({"t": "move", "dx": dx, "dy": dy})
+            px, py = self._pin
+            if abs(cx - px) > self._pin_slack or abs(cy - py) > self._pin_slack:
+                self._set_cursor(px, py)  # park it centrally so moves are never clipped by a screen edge
         elif msg in (WM_MOUSEWHEEL, WM_MOUSEHWHEEL):
             delta = ctypes.c_short((info.mouseData >> 16) & 0xFFFF).value / 120.0
             if msg == WM_MOUSEWHEEL:

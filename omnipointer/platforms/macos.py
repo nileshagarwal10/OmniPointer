@@ -141,6 +141,7 @@ class MacBackend(Backend):
             if warp:
                 Q.CGWarpMouseCursorPosition((float(warp[0]), float(warp[1])))
                 Q.CGAssociateMouseAndMouseCursorPosition(True)
+                self._edge_hold = True   # don't bounce straight back across the same edge
 
     def _tap_thread(self, ready):
         types = list(_MOVE_TYPES) + list(_BTN_TYPES) + [
@@ -199,6 +200,10 @@ class MacBackend(Backend):
         if time.monotonic() - self._mons_at > 3:
             self._mons, self._mons_at = _monitors(), time.monotonic()
         side = edge_side(self._mons, x, y)
+        if self._edge_hold:
+            if side is None:
+                self._edge_hold = False  # left the edge: crossing is armed again
+            return
         if side and self._edge.ready(side):
             self._emit({"t": "edge", "side": side, "x": x, "y": y})
 

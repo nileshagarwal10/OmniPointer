@@ -64,6 +64,7 @@ class Backend:
         self._remote_keys: set[str] = set()    # pressed while grabbed: the OS must never see the release
         self._local_buttons: set[str] = set()
         self._remote_buttons: set[str] = set()
+        self._edge_hold = False   # just came home onto an edge: ignore it until the cursor leaves it
 
     # ------------------------------------------------------------- info
     def monitors(self) -> list[tuple[int, int, int, int]]:
@@ -131,6 +132,7 @@ class Backend:
 
     def _reset_capture_state(self) -> None:
         self.hotkeys.reset()
+        self._edge_hold = False
         for s in (self._local_keys, self._remote_keys, self._local_buttons, self._remote_buttons):
             s.clear()
 

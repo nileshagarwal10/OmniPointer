@@ -86,6 +86,7 @@ class Hub:
                            identify=self._identify_local)
         local = Device(self.local_id, self.name, self.backend.platform, self.backend.capture_kind,
                        _sanitize_monitors(self.backend.monitors()))
+        log.info("hub %s (%s), displays %s", self.name, local.platform, local.monitors)
         self.router.add_device(local)
         if local.capture == CAPTURE_DESKTOP:
             self.router.set_controller(self.local_id)
@@ -150,7 +151,7 @@ class Hub:
             if self.loop.time() - self._last_seen.get(act, self.loop.time()) > TARGET_SILENCE:
                 dev = self.router.devices.get(act)
                 log.warning("%s stopped responding; bringing the pointer back", dev.name if dev else act)
-                self.router.return_home()
+                self.router.return_home(why="device stopped responding")
 
     # ----------------------------------------------------------- transport
     def _send(self, dev_id, msg):
@@ -222,7 +223,9 @@ class Hub:
         if self.preferred_controller == dev.id and dev.capture != CAPTURE_NONE:
             self._try_set_controller(dev.id)
         self._save_state()
-        log.info("%s (%s) joined from %s", dev.name, dev.platform, peer[0] if peer else "?")
+        p = self.router.placements[dev.id]
+        log.info("%s (%s) joined from %s; displays %s, placed at (%.0f, %.0f) size x%.2f",
+                 dev.name, dev.platform, peer[0] if peer else "?", dev.monitors, p.x, p.y, p.scale)
         try:
             while True:
                 msg = await asyncio.wait_for(ch.recv(), CLIENT_TIMEOUT)
@@ -281,6 +284,9 @@ class Hub:
         for it in items:
             if it.get("id") in self.router.devices:
                 self.router.set_placement(it["id"], float(it["x"]), float(it["y"]), it.get("scale"))
+        log.info("layout: %s", "; ".join(f"{d.name} at ({p.x:.0f}, {p.y:.0f}) x{p.scale:.2f}"
+                                           for d in self.router.devices.values()
+                                           for p in [self.router.placements[d.id]]))
         self._save_state()
 
     def ui_set_controller(self, dev_id):

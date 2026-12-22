@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
@@ -19,6 +20,8 @@ import android.widget.TextView
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var a11y: TextView
+    private lateinit var setupHelp: TextView
+    private val tv by lazy { packageManager.hasSystemFeature("android.software.leanback") }
     private val listener: (String, Boolean) -> Unit = { text, ok -> render(text, ok) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,11 +70,15 @@ class MainActivity : Activity() {
 
         a11y = label("")
         root.addView(a11y)
-        root.addView(Button(this).apply {
-            text = "Enable cursor & input (Accessibility)"
-            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        })
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
+        if (!tv) {
+            root.addView(Button(this).apply {
+                text = "Enable cursor & input (Accessibility)"
+                setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            })
+        }
+        setupHelp = label("", 15f, false, "#E6EDF3")
+        root.addView(setupHelp)
+        if (!tv && android.os.Build.VERSION.SDK_INT >= 33) {
             root.addView(label("Android 13+: if the OmniPointer switch is greyed out (\"Restricted setting\"), " +
                 "open App info → ⋮ (top-right) → Allow restricted settings, then come back and enable it."))
             root.addView(Button(this).apply {
@@ -82,7 +89,7 @@ class MainActivity : Activity() {
                 }
             })
         }
-        if (!packageManager.hasSystemFeature("android.software.leanback")) {
+        if (!tv) {
             root.addView(Button(this).apply {
                 text = "Use this phone as trackpad & keyboard"
                 setOnClickListener { startActivity(Intent(this@MainActivity, TrackpadActivity::class.java)) }
@@ -105,6 +112,10 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         OmniHub.listeners.add(listener)
+        if (OmniHub.service == null && A11y.ensureEnabled(this)) {
+            // switched on via the ADB-granted permission; the system binds the service in a moment
+            setupHelp.postDelayed({ render(OmniHub.status, OmniHub.connected) }, 1500)
+        }
         render(OmniHub.status, OmniHub.connected)
     }
 
@@ -120,5 +131,26 @@ class MainActivity : Activity() {
         a11y.text = if (on) "Accessibility service: ON — cursor and input enabled."
             else "Accessibility service: OFF — this screen can't receive the shared mouse yet."
         a11y.setTextColor(Color.parseColor(if (on) "#3FB950" else "#F85149"))
+        setupHelp.visibility = if (on) View.GONE else View.VISIBLE
+        if (!on) setupHelp.text = setupText()
+    }
+
+    private fun setupText(): String {
+        val ip = A11y.ipAddress(this) ?: "(this device's IP address)"
+        val script = "irm http://10.0.0.18/omnipointer/downloads/setup-android.ps1 | iex"
+        return if (tv) {
+            "Fire TV can't switch on accessibility services for other apps in its Settings, so do this once " +
+                "from a Windows PC on the same Wi-Fi:\n" +
+                "1. Here: Settings → My Fire TV → Developer options → ADB debugging → ON.\n" +
+                "   (No Developer options? Settings → My Fire TV → About → select the device name 7 times.)\n" +
+                "2. On the PC, in PowerShell:\n      $script\n" +
+                "3. When it asks for the address, type:  $ip\n" +
+                "4. Choose Allow when this TV asks \"Allow USB debugging?\".\n" +
+                "OmniPointer then turns itself on, also after restarts and updates."
+        } else {
+            "Can't switch it on (blocked or greyed out)? Set it up from a Windows PC instead: connect this phone by " +
+                "USB with USB debugging on (Settings → Developer options), then run in PowerShell:\n      $script\n" +
+                "Wi-Fi address of this phone: $ip"
+        }
     }
 }

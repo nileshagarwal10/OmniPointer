@@ -4,11 +4,39 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import platform
 import sys
 import webbrowser
+from logging.handlers import RotatingFileHandler
 
 from . import __version__, config
 from .crypto import derive_master, generate_code, normalize_code
+
+LOG_FORMAT = "%(asctime)s %(levelname)-7s %(name)s: %(message)s"
+FILE_LOG_FORMAT = "%(asctime)s.%(msecs)03d %(levelname)-7s %(name)s: %(message)s"
+
+
+def _setup_logging(verbose: bool, to_file: bool):
+    """Console logging, plus a rotating log file for host/join (shared when reporting problems)."""
+    handlers = [logging.StreamHandler()]
+    path = None
+    if to_file:
+        try:
+            folder = config.config_dir() / "logs"
+            folder.mkdir(exist_ok=True)
+            path = folder / "omnipointer.log"
+            fh = RotatingFileHandler(path, maxBytes=2_000_000, backupCount=3, encoding="utf-8")
+            fh.setFormatter(logging.Formatter(FILE_LOG_FORMAT, "%Y-%m-%d %H:%M:%S"))
+            handlers.append(fh)
+        except OSError:
+            path = None
+    logging.basicConfig(level=logging.DEBUG if verbose else logging.INFO, format=LOG_FORMAT,
+                        datefmt="%H:%M:%S", handlers=handlers)
+    if to_file:
+        logging.getLogger("omnipointer").info(
+            "OmniPointer %s starting on %s, Python %s%s; log file %s", __version__, platform.platform(),
+            platform.python_version(), " (packaged)" if getattr(sys, "frozen", False) else "", path)
+    return path
 
 
 def _set_name(name):
@@ -62,6 +90,7 @@ async def _host(args):
   Join from other devices:  omnipointer join {code}
   Bring the pointer back: Ctrl+Alt+F1 or Ctrl+Alt+Shift+Q   (Mac: Control+Option+F1)
   Jump to screen #N:      Ctrl+Alt+F2 ... F9 (numbers shown in the layout page)
+  Log file:  {args.log_path or "(not available)"}
   Stop: Ctrl+C
 """, flush=True)
     if not args.no_browser:
@@ -90,7 +119,7 @@ async def _join(args):
     client = Client(code, host=args.host or saved.get("host"), port=args.port,
                     backend=get_backend(args.backend) if args.backend else None,
                     want_controller=args.controller)
-    print(f"Joining group {code} ... (Ctrl+C to stop)", flush=True)
+    print(f"Joining group {code} ... (Ctrl+C to stop)\nLog file: {args.log_path or '(not available)'}", flush=True)
     try:
         await client.run()
     finally:
@@ -182,8 +211,7 @@ def _run(argv):
     sub.add_parser("permissions", help="macOS: check and ask for the Accessibility and Input Monitoring permissions")
 
     args = p.parse_args(argv)
-    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
-                        format="%(asctime)s %(levelname)-7s %(name)s: %(message)s", datefmt="%H:%M:%S")
+    args.log_path = _setup_logging(args.verbose, to_file=args.cmd in ("host", "join"))
     _set_name(args.name)
     if args.cmd == "info":
         return _info(args)

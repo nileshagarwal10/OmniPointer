@@ -60,8 +60,10 @@ foreach ($s in "install-macos.sh", "install-linux.sh") {
     $text = (Get-Content "installers\$s" -Raw).Replace("__BASE_URL__", $BaseUrl).Replace("__WHEEL__", $wheel) -replace "`r`n", "`n"
     [IO.File]::WriteAllText("$out\$s", $text, (New-Object Text.UTF8Encoding $false))
 }
-$ps = (Get-Content "installers\install-windows.ps1" -Raw).Replace("__BASE_URL__", $BaseUrl)
-[IO.File]::WriteAllText("$out\install-windows.ps1", $ps, (New-Object Text.UTF8Encoding $false))
+foreach ($s in "install-windows.ps1", "setup-android.ps1") {
+    $ps = (Get-Content "installers\$s" -Raw).Replace("__BASE_URL__", $BaseUrl)
+    [IO.File]::WriteAllText("$out\$s", $ps, (New-Object Text.UTF8Encoding $false))
+}
 
 # 5. Source archive of the committed tree (falls back to the working tree)
 $zip = "$out\OmniPointer-source.zip"

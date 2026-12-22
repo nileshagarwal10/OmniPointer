@@ -52,9 +52,16 @@ pip install ./OmniPointer            # or: pip install website/downloads/omnipoi
 * **Windows**: allow Python through the firewall when asked (Private networks).
 * **Linux (X11)**: joins as a target only (it can receive input but can't share its own mouse). `pynput` is installed automatically.
 
-**Android / Fire TV**: install `dist/OmniPointer-android-debug.apk`. On a phone, run `adb install` or open the file. On Fire TV, sideload it with *Downloader* or `adb connect <tv-ip>; adb install …`.
-* If **Play Protect** says *"App blocked to protect your device"*, that's because it blocks sideloaded apps that use Accessibility. Install with `adb install`, or temporarily turn off *Play Store → Play Protect → ⚙ → Scan apps with Play Protect* while you install.
-* On **Android 13+**, go to *App info → ⋮ → Allow restricted settings* before enabling the accessibility service. The app has a button for this.
+**Android / Fire TV**: download `OmniPointer-Android.apk` from the website. The easiest setup is from a Windows PC on the same Wi-Fi:
+
+```powershell
+irm http://10.0.0.18/omnipointer/downloads/setup-android.ps1 | iex
+```
+
+The script gets `adb` if needed, then installs the app over ADB (Fire TV by IP address, a phone by USB), grants it `WRITE_SECURE_SETTINGS`, and switches on its accessibility service. With that permission the app turns the service back on after reboots and updates.
+* **Fire TV needs this.** Fire OS only lists Amazon's own features under Accessibility, so OmniPointer can't be switched on from the TV. First turn on *Settings → My Fire TV → Developer options → ADB debugging*. If Developer options is missing, go to *My Fire TV → About* and select the device name 7 times. The app shows the TV's IP address.
+* On a phone you can also just open the APK. If **Play Protect** says *"App blocked to protect your device"*, it's because Play Protect blocks sideloaded apps that use Accessibility. Use the script, or temporarily turn off *Play Store → Play Protect → ⚙ → Scan apps with Play Protect* while you install.
+* On **Android 13+**, go to *App info → ⋮ → Allow restricted settings* before enabling the accessibility service. The app has a button for this. The script makes this step unnecessary.
 To rebuild it: `cd android && gradlew assembleDebug` (needs JDK 17 and the Android SDK).
 
 ## Use
@@ -122,6 +129,10 @@ The download site lives in `website/`, and the NAS copy is at **http://10.0.0.18
 ```
 
 `build.ps1 -BaseUrl <url>` changes the URL baked into the install scripts. Building the APK needs JDK 17 and the Android SDK, and the `.exe` needs `pip install pyinstaller`.
+
+## Logs
+
+`host` and `join` write `~/.omnipointer/logs/omnipointer.log` (`%USERPROFILE%\.omnipointer\logs` on Windows). It's rotated at 2 MB and keeps 3 old files. The log records the version, the displays, devices joining and leaving with their layout, and every time the pointer moves between devices, with the reason and coordinates. Run with `-v` (for example `omnipointer -v host`) for more detail.
 
 ## Development
 

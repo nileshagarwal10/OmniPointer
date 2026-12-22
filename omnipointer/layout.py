@@ -8,9 +8,12 @@ and the router injects absolute positions / buttons / keys into the active targe
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 
 from . import keys as K
+
+log = logging.getLogger("omnipointer.router")
 
 Rect = tuple  # (x, y, w, h)
 
@@ -104,10 +107,12 @@ class Router:
         dev = self.devices.get(dev_id)
         if not dev:
             return
+        if dev.accepting != bool(accepting):
+            log.info("%s %s", dev.name, "can show the pointer again" if accepting else f"is unavailable: {reason}")
         dev.accepting = bool(accepting)
         dev.status = "" if dev.accepting else (reason or "unavailable")
         if not dev.accepting and dev_id == self.active and dev_id != self.controller:
-            self.return_home()
+            self.return_home(why=dev.status)
 
     def remove_device(self, dev_id: str):
         dev = self.devices.get(dev_id)
@@ -124,7 +129,7 @@ class Router:
             if fallback:
                 self.set_controller(fallback)
         elif self.active is None and self.controller:
-            self.return_home()
+            self.return_home(why=f"{dev.name} disconnected")
 
     def _auto_place(self, dev: Device, scale_hint: float | None = None) -> Placement:
         right = 0.0
@@ -270,7 +275,7 @@ class Router:
         elif t == "hotkey":
             name = msg.get("name")
             if name in ("home", "return"):
-                self.return_home()
+                self.return_home(why="shortcut")
             elif name == "goto":
                 self.goto(int(msg.get("n") or 0))
 
@@ -281,7 +286,7 @@ class Router:
         src = self._monitor_at(self.controller, gx, gy)
         hit = self._neighbour_across(src, side, gx, gy, exclude=self.controller)
         if hit:
-            self._switch(*hit)
+            self._switch(*hit, why=f"{side} edge at {int(x)},{int(y)}")
 
     def _on_move(self, dx, dy):
         if self.local_mode or self.active is None:
@@ -290,14 +295,14 @@ class Router:
         hit = self.device_at(nx, ny)
         if hit:
             if hit[0] != self.active:
-                self._switch(hit[0], nx, ny)
+                self._switch(hit[0], nx, ny, why="moved across")
                 return
         else:
             cur = self._monitor_at(self.active, self.gx, self.gy)
             for side in _exit_sides(cur, nx, ny):
                 across = self._neighbour_across(cur, side, nx, ny, exclude=self.active)
                 if across:
-                    self._switch(*across)
+                    self._switch(*across, why=f"{side} edge")
                     return
             nx, ny = _clamp_into(cur, nx, ny)
         if (nx, ny) != (self.gx, self.gy):
@@ -352,7 +357,7 @@ class Router:
         self._keys.clear()
         self._buttons.clear()
 
-    def _switch(self, target: str, gx: float, gy: float):
+    def _switch(self, target: str, gx: float, gy: float, why: str = ""):
         old = self.active
         r = self._monitor_at(target, gx, gy)
         gx, gy = _clamp_into(r, gx, gy)
@@ -365,21 +370,29 @@ class Router:
         if desktop_ctl:
             if target == self.controller:
                 lx, ly = self.to_local(target, gx, gy)
+                log.info("pointer %s -> %s (%s), cursor at %d,%d", self._name(old), self._name(target), why,
+                         lx, ly)
                 self._send(target, {"t": "grab", "on": False, "warp": [int(lx), int(ly)]})
                 return
             if old == self.controller:
                 self._send(self.controller, {"t": "grab", "on": True})
+        lx, ly = self.to_local(target, gx, gy)
+        log.info("pointer %s -> %s (%s), enters at %d,%d", self._name(old), self._name(target), why, lx, ly)
         self._send(target, {"t": "enter"})
         self._send_pos()
 
-    def return_home(self):
+    def _name(self, dev_id):
+        dev = self.devices.get(dev_id) if dev_id else None
+        return dev.name if dev else str(dev_id)
+
+    def return_home(self, why: str = "home"):
         """Bring the pointer back to the controller (shortcuts, target lost or unavailable)."""
         if not self.controller:
             return
         cx, cy = self._primary_center(self.controller)
         if self.active == self.controller and self.local_mode:
             return
-        self._switch(self.controller, cx, cy)
+        self._switch(self.controller, cx, cy, why=why)
 
     def numbered(self) -> list[str]:
         """Device order for the Ctrl+Alt+F1..F9 shortcuts: controller first, then left to right."""
@@ -394,9 +407,9 @@ class Router:
             return
         target = ids[n - 1]
         if target == self.controller:
-            self.return_home()
+            self.return_home(why="shortcut")
         elif self.devices[target].accepting and target != self.active:
-            self._switch(target, *self._primary_center(target))
+            self._switch(target, *self._primary_center(target), why=f"shortcut #{n}")
 
     def _send_pos(self):
         if self.active is None:

@@ -22,7 +22,7 @@
 
   <header class="hero">
     <div class="hero-text">
-      <span class="pill" id="version-pill">v0.2.0</span>
+      <span class="pill" id="version-pill">v0.2.1</span>
       <h1>One mouse. One keyboard.<br><span class="grad">Every screen you own.</span></h1>
       <p class="lead">Push the pointer past the edge of your PC and it lands on your MacBook, phone, or Fire TV, and the keyboard follows it. It works like Mouse Without Borders, across platforms, over your Wi-Fi.</p>
       <div class="cta">
@@ -71,12 +71,14 @@
         <div class="dl-head"><span class="ico">🤖</span><div><h3>Android &amp; Fire TV</h3><p class="muted">Android 8+ · phones, tablets, Fire TV, Android TV</p></div></div>
         <a class="btn primary block" data-file="OmniPointer-Android.apk" href="downloads/OmniPointer-Android.apk">Download .apk</a>
         <p class="meta" data-meta="OmniPointer-Android.apk"></p>
-        <p class="small"><b>Fire TV:</b> open the <i>Downloader</i> app and enter<br><code class="base-apk"></code></p>
+        <p class="small"><b>Fire TV:</b> Fire TV has no Accessibility switch for other apps, so set it up once from a Windows PC on the same Wi-Fi. Turn on <i>Settings → My Fire TV → Developer options → ADB debugging</i>, then in PowerShell run:</p>
+        <div class="cmd"><code id="adb-cmd">irm <span class="base"></span>/downloads/setup-android.ps1 | iex</code><button class="copy" data-copy="adb-cmd">Copy</button></div>
+        <p class="small">Enter the TV's IP address when asked and choose <i>Allow</i> on the TV. The script installs the app and switches its service on, and the app turns it back on after restarts. The same script works for a phone connected by USB.</p>
         <details class="mini"><summary>"App blocked to protect your device"? (Play Protect)</summary>
           <p class="small">Android blocks apps that use Accessibility when you install them from a browser or file manager. Either:</p>
           <ol class="small">
+            <li><b>Set it up from a Windows PC:</b> run the PowerShell command above with the phone connected by USB (USB debugging on). This also handles the greyed-out switch.</li>
             <li><b>Pause Play Protect while installing:</b> Play Store → profile icon → <i>Play Protect</i> → ⚙ → turn off <i>Scan apps with Play Protect</i>. Install the APK, then turn it back on.</li>
-            <li><b>Or install from a computer with ADB:</b> <code>adb install OmniPointer-Android.apk</code>. Play Protect doesn't block ADB installs.</li>
           </ol>
           <p class="small">On <b>Android 13+</b>, before you enable the accessibility service, open the app, tap <i>Allow restricted settings</i> (or go to App info → ⋮ → <i>Allow restricted settings</i>), and confirm.</p>
         </details>
@@ -147,6 +149,9 @@
   <section id="faq" class="section">
     <h2>FAQ &amp; troubleshooting</h2>
     <details><summary>Windows says "Bad Image … ucrtbase.dll" (0xc0e90002)</summary><p>That's the single-file <code>.exe</code> being blocked by your PC's Application Control policy, which is common on work laptops. Install with the PowerShell one-liner or the <b>.zip</b> in the Windows card instead. Both run the same app without unpacking into %TEMP%.</p></details>
+    <details><summary>Fire TV: OmniPointer isn't listed in Settings → Accessibility</summary><p>That's expected. Fire OS only lists Amazon's own accessibility features, so other apps' services can only be switched on over ADB. Turn on <i>Settings → My Fire TV → Developer options → ADB debugging</i>. If Developer options is missing, go to <i>My Fire TV → About</i> and select the device name 7 times. Then, on a Windows PC on the same Wi-Fi, run <code>irm http://10.0.0.18/omnipointer/downloads/setup-android.ps1 | iex</code>, enter the TV's IP address (<i>My Fire TV → About → Network</i>), and choose <i>Allow</i> on the TV. The script installs the app and switches the service on, and OmniPointer turns it back on after restarts and updates.</p></details>
+    <details><summary>The pointer jumps into a corner and sticks there (Windows)</summary><p>Fixed in 0.2.1. When the pointer crossed a screen edge while the mouse was moving, Windows could put the cursor back where it was, and every later movement was then measured from the wrong place. Update with the Windows install command. If anything still misbehaves, send the log file (see below).</p></details>
+    <details><summary>Where are the logs?</summary><p><code>%USERPROFILE%\.omnipointer\logs\omnipointer.log</code> on Windows, and <code>~/.omnipointer/logs/omnipointer.log</code> on Mac and Linux. The log records every time the pointer moves between devices and why, the screen layout, and devices joining and leaving. Start with <code>omnipointer -v host</code> for more detail.</p></details>
     <details><summary>Android says "App blocked to protect your device" (Play Protect)</summary><p>Google Play Protect blocks apps that request the Accessibility permission when you install them from a browser, file manager or chat app. OmniPointer needs that permission to show a cursor and tap on your phone. To install it, open Play Store → profile icon → <b>Play Protect</b> → ⚙ and turn off <b>Scan apps with Play Protect</b>. Install the APK, then turn scanning back on. You can also install it from a computer with <code>adb install OmniPointer-Android.apk</code>.</p></details>
     <details><summary>Android: the OmniPointer switch in Accessibility is greyed out ("Restricted setting")</summary><p>Android 13+ restricts sideloaded apps. Open OmniPointer, tap <b>Allow restricted settings</b> (or go to Settings → Apps → OmniPointer → ⋮ → <b>Allow restricted settings</b>), confirm with your PIN, then turn the service on.</p></details>
     <details><summary>My device can't find the hub</summary><p>Auto-discovery uses a UDP broadcast, which guest networks and some mesh routers block. Join with the hub's IP instead: <code>omnipointer join CODE --host 192.168.1.20</code>, or fill in <i>Hub IP</i> in the app. On Windows, allow OmniPointer through the firewall for <b>Private</b> networks.</p></details>
@@ -163,7 +168,7 @@
   </section>
 
   <footer class="footer">
-    <span>OmniPointer <span id="footer-version">0.2.0</span></span>
+    <span>OmniPointer <span id="footer-version">0.2.1</span></span>
     <span class="muted" id="built"></span>
   </footer>
   <script src="site.js?v=__ASSET_VERSION__"></script>

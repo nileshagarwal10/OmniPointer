@@ -2,7 +2,6 @@
 (async () => {
   const base = location.href.replace(/[#?].*$/, "").replace(/\/(index\.html)?$/, "");
   document.querySelectorAll(".base").forEach((e) => (e.textContent = base));
-  document.querySelectorAll(".base-apk").forEach((e) => (e.textContent = `${base}/downloads/OmniPointer-Android.apk`));
 
   document.querySelectorAll(".copy").forEach((b) => b.addEventListener("click", async () => {
     const text = document.getElementById(b.dataset.copy).textContent;

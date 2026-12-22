@@ -104,6 +104,57 @@ class WindowsHookTests(unittest.TestCase):
         self.assertEqual([e for e in self.events if e["t"] == "edge"], [])
 
 
+@unittest.skipUnless(sys.platform == "win32", "Windows hooks")
+class WindowsGrabRaceTests(unittest.TestCase):
+    """Replays how Windows feeds moves to the hook, with a simulated cursor (the real one never moves)."""
+
+    def setUp(self):
+        from omnipointer.platforms import windows as W
+        self.W = W
+        b = self.b = W.WindowsBackend()
+        b._mons, b._mons_at = [(0, 0, 2560, 1440), (0, 1440, 2560, 1440)], float("inf")
+        b._thread = SimpleNamespace(is_alive=lambda: True)   # as if the hook thread were running
+        self.cursor = [2559, 1800]
+        self.parked = []
+        b._get_cursor = lambda: tuple(self.cursor)
+        b._set_cursor = lambda x, y: (self.cursor.__setitem__(slice(None), [x, y]), self.parked.append((x, y)))
+        self.events = []
+        b._cb = self.events.append
+
+    def move(self, dx, dy):
+        """Windows computes the new position from the current cursor, asks the hook, then applies it."""
+        W = self.W
+        pt = (self.cursor[0] + dx, self.cursor[1] + dy)
+        info = W.MSLLHOOKSTRUCT(W.wintypes.POINT(*pt), 0, 0, 0, 0)
+        if self.b._mouse_proc(0, W.WM_MOUSEMOVE, ctypes.addressof(info)) != 1:
+            self.cursor[:] = pt
+
+    def moves(self):
+        return [(e["dx"], e["dy"]) for e in self.events if e["t"] == "move"]
+
+    def test_move_applied_after_the_switch_does_not_bias_later_moves(self):
+        # The pointer crosses the right edge of the lower screen while the mouse is still moving. Windows
+        # applies one last in-flight move after the switch, leaving the cursor at the edge, not parked.
+        self.b.set_grab(True)
+        self.cursor[:] = [2559, 1800]
+        for _ in range(5):
+            self.move(-10, 0)            # the user moves left
+        self.assertEqual(self.moves(), [(-10, 0)] * 5)   # was (+1269, +1080) each: stuck in a corner
+        self.assertEqual(self.parked, [(1280, 720)])     # parked once, from inside the hook
+
+    def test_coming_home_lands_on_the_edge_without_bouncing_back(self):
+        self.b.set_grab(True)
+        self.move(3, 0)
+        self.b.set_grab(False, warp=(2559, 1000))        # pointer came back from the phone on the right
+        self.move(-2, 0)                                 # computed from the parked cursor: dropped
+        self.assertEqual(self.cursor, [2559, 1000])
+        self.move(0, 5)                                  # sliding along the edge must not bounce back
+        self.assertEqual([e for e in self.events if e["t"] == "edge"], [])
+        self.move(-1, 0)
+        self.move(1, 0)                                  # leave the edge and push again: crosses
+        self.assertEqual([e["side"] for e in self.events if e["t"] == "edge"], ["right"])
+
+
 def _fake_quartz():
     q = types.ModuleType("Quartz")
     consts = dict(kCGEventLeftMouseDown=1, kCGEventLeftMouseUp=2, kCGEventRightMouseDown=3,
