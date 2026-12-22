@@ -431,10 +431,13 @@ class WindowsBackend(Backend):
             # not from where we believe we parked it: exact even if something moved the cursor.
             cx, cy = self._get_cursor()
             dx, dy = info.pt.x - cx, info.pt.y - cy
-            if dx or dy:
-                if abs(dx) + abs(dy) > 1000 and time.monotonic() - self._big_move_logged > 5:
+            if abs(dx) + abs(dy) > 1000:
+                # No mouse moves that far in one step: it's a stale or absolute reading. Passing it on
+                # threw the pointer across the other screen, once all the way back home.
+                if time.monotonic() - self._big_move_logged > 5:
                     self._big_move_logged = time.monotonic()
-                    log.warning("unusually large mouse move (%d, %d) at %s", dx, dy, (cx, cy))
+                    log.warning("ignored an impossible mouse move (%d, %d) at %s", dx, dy, (cx, cy))
+            elif dx or dy:
                 self._emit({"t": "move", "dx": dx, "dy": dy})
             px, py = self._pin
             if abs(cx - px) > self._pin_slack or abs(cy - py) > self._pin_slack:

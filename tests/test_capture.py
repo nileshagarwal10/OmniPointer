@@ -181,6 +181,15 @@ class WindowsGrabRaceTests(unittest.TestCase):
         self.assertEqual(self.moves(), [(-10, 0)] * 5)   # was (+1269, +1080) each: stuck in a corner
         self.assertEqual(self.parked, [(1280, 720)])     # parked once, from inside the hook
 
+    def test_impossible_jump_while_away_is_ignored(self):
+        # Seen twice in an hour of real use: one reading 1,000+ px from the cursor, which threw the
+        # pointer across the other screen (once all the way back home).
+        self.b.set_grab(True)
+        self.move(3, 0)
+        self.move(607, -4145)
+        self.move(-4, 2)
+        self.assertEqual(self.moves(), [(3, 0), (-4, 2)])
+
     def test_coming_home_lands_on_the_edge_without_bouncing_back(self):
         self.b.set_grab(True)
         self.move(3, 0)
