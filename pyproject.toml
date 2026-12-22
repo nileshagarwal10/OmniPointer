@@ -11,6 +11,7 @@ requires-python = ">=3.10"
 dependencies = [
     "cryptography>=41",
     "pyobjc-framework-Quartz>=10; sys_platform == 'darwin'",
+    "pyobjc-framework-Cocoa>=10; sys_platform == 'darwin'",
     "pynput>=1.7; sys_platform == 'linux'",
 ]
 
@@ -18,7 +19,7 @@ dependencies = [
 omnipointer = "omnipointer.cli:main"
 
 [tool.setuptools]
-packages = ["omnipointer", "omnipointer.platforms"]
+packages = ["omnipointer", "omnipointer.platforms", "omnipointer.web"]
 
 [tool.setuptools.package-data]
-omnipointer = ["web/*"]
+"omnipointer.web" = ["*.html", "*.js", "*.css"]

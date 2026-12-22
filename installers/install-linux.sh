@@ -16,6 +16,8 @@ python3 -m venv "$HOME_DIR/venv"
 TMP="$(mktemp -d)"
 curl -fsSL "$BASE/downloads/$WHEEL" -o "$TMP/$WHEEL"
 "$HOME_DIR/venv/bin/python" -m pip install --quiet "$TMP/$WHEEL"
+# pip skips a wheel whose version is already installed, so replace it to pick up a rebuilt one.
+"$HOME_DIR/venv/bin/python" -m pip install --quiet --force-reinstall --no-deps "$TMP/$WHEEL"
 rm -rf "$TMP"
 
 BIN="$HOME/.local/bin"

@@ -127,24 +127,38 @@ def _fake_quartz():
 
 
 class MacTapTests(unittest.TestCase):
-    """Exercises the macOS event-tap routing with a stand-in Quartz module."""
+    """Exercises the macOS event-tap routing with stand-in pyobjc modules."""
 
     def setUp(self):
+        import omnipointer.platforms as plat
         self.q = _fake_quartz()
-        self._saved = sys.modules.get("Quartz")
-        sys.modules["Quartz"] = self.q
-        sys.modules.pop("omnipointer.platforms.macos", None)
+        foundation = types.ModuleType("Foundation")
+        foundation.NSBundle = SimpleNamespace(bundleWithPath_=lambda path: None)
+        stubs = {"Quartz": self.q, "objc": types.ModuleType("objc"), "Foundation": foundation}
+        self._saved = {name: sys.modules.get(name) for name in stubs}
+        # Remember the real backend module (on a Mac) so later tests never see the stubbed one.
+        self._saved_backend = (sys.modules.pop("omnipointer.platforms.macos", None), plat.__dict__.get("macos"))
+        sys.modules.update(stubs)
         from omnipointer.platforms.macos import MacBackend
         self.b = MacBackend()
         self.events = []
         self.b._cb = self.events.append
 
     def tearDown(self):
+        import omnipointer.platforms as plat
+        module, attr = self._saved_backend
         sys.modules.pop("omnipointer.platforms.macos", None)
-        if self._saved is None:
-            sys.modules.pop("Quartz", None)
+        if module is not None:
+            sys.modules["omnipointer.platforms.macos"] = module
+        if attr is not None:
+            plat.macos = attr
         else:
-            sys.modules["Quartz"] = self._saved
+            plat.__dict__.pop("macos", None)
+        for name, saved in self._saved.items():
+            if saved is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = saved
 
     def tap(self, etype, code=0, fields=None, **kw):
         ev = {self.q.kCGKeyboardEventKeycode: code, **(fields or {}), **kw}

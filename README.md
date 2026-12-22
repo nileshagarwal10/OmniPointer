@@ -45,7 +45,7 @@ You can also install the Python package:
 **Windows / macOS / Linux** (Python 3.10+):
 
 ```bash
-pip install ./OmniPointer            # or: pip install dist/omnipointer-0.1.0-py3-none-any.whl
+pip install ./OmniPointer            # or: pip install website/downloads/omnipointer-*.whl (after scripts\build.ps1)
 ```
 
 * **macOS**: OmniPointer needs **Accessibility** and **Input Monitoring**. The installer, `omnipointer host` and `omnipointer join` ask macOS for them, which adds your Terminal to both lists in *System Settings → Privacy & Security* (an app isn't listed until it asks). Turn Terminal on in both lists, then quit and reopen it. Newer macOS versions call the Accessibility list **Device Control and Data Access**. Run `omnipointer permissions` to check at any time. If Terminal still isn't listed, add it with the **+** button.

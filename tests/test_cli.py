@@ -40,5 +40,23 @@ class MacPermissionTests(unittest.TestCase):
         self.assertNotIn("missing", out)
 
 
+class PermissionCheckFailureTests(unittest.TestCase):
+    """Runs everywhere: macOS is simulated, so the check failing can't crash host/join."""
+
+    def test_failed_check_explains_and_exits_nonzero(self):
+        backend = types.ModuleType("omnipointer.platforms.macos")
+        backend.missing_permissions = mock.Mock(side_effect=KeyError("AXIsProcessTrustedWithOptions"))
+        backend.permissions_help = lambda missing: "HELP " + ", ".join(missing)
+        out = io.StringIO()
+        with mock.patch.dict(sys.modules, {"omnipointer.platforms.macos": backend}), \
+                mock.patch.object(cli.sys, "platform", "darwin"), \
+                mock.patch.object(cli.logging, "basicConfig"), contextlib.redirect_stdout(out):
+            with self.assertRaises(SystemExit) as cm:
+                cli.main(["permissions"])
+        self.assertEqual(cm.exception.code, 1)   # the installer then opens System Settings
+        self.assertIn("Couldn't check the macOS permissions", out.getvalue())
+        self.assertIn("HELP Accessibility, Input Monitoring", out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

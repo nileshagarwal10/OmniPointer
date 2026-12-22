@@ -28,7 +28,12 @@ def _mac_permissions_ok() -> bool:
     """Ask macOS for the permissions OmniPointer needs and explain how to grant any that are missing."""
     from .platforms.macos import missing_permissions, permissions_help
 
-    missing = missing_permissions(request=True)
+    try:
+        missing = missing_permissions(request=True)
+    except Exception as e:  # never let the check itself stop host/join from starting
+        print(f"⚠️  Couldn't check the macOS permissions ({e!r}).\n"
+              + permissions_help(["Accessibility", "Input Monitoring"]) + "\n", flush=True)
+        return False
     if missing:
         print(permissions_help(missing) + "\n", flush=True)
     return not missing
