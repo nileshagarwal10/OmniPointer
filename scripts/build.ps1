@@ -12,7 +12,7 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $out = Join-Path $root "website\downloads"
-$work = Join-Path $root "build"
+$work = Join-Path ([IO.Path]::GetTempPath()) "omnipointer-build"  # outside OneDrive to avoid sync locks
 Set-Location $root
 
 $version = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
