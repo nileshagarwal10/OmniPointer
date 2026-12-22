@@ -33,6 +33,14 @@ if (-not $SkipExe) {
         --collect-submodules omnipointer `
         "$root\scripts\entry.py" | Out-Null
     if ($LASTEXITCODE) { throw "PyInstaller failed" }
+    # Portable folder build: works where policies block DLLs unpacked to %TEMP% by the one-file exe
+    python -m PyInstaller --noconfirm --clean --onedir --console --name OmniPointer `
+        --distpath "$work\portable" --workpath "$work\pyi2" --specpath $work `
+        --add-data "$root\omnipointer\web;omnipointer\web" `
+        --collect-submodules omnipointer `
+        "$root\scripts\entry.py" | Out-Null
+    if ($LASTEXITCODE) { throw "PyInstaller (portable) failed" }
+    Compress-Archive -Path "$work\portable\OmniPointer" -DestinationPath "$out\OmniPointer-Windows-x64-portable.zip" -Force
 }
 
 # 3. Android / Fire TV APK

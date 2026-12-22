@@ -90,7 +90,7 @@ Phones can also be the **controller**: **"Use this phone as trackpad & keyboard"
 The download site lives in `website/`, and the NAS copy is at **http://10.0.0.18/omnipointer/**.
 
 ```powershell
-.\scripts\build.ps1        # builds into website\downloads: Windows .exe (PyInstaller), Android .apk, wheel,
+.\scripts\build.ps1        # builds into website\downloads: Windows .exe + portable .zip (PyInstaller), Android .apk, wheel,
                            # macOS/Linux install scripts, source zip, plus manifest.json (sizes + SHA-256)
 .\scripts\deploy-nas.ps1   # mirrors website\ to \\10.0.0.18\web\omnipointer and adds a tile to the NAS homepage
 ```
