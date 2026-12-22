@@ -14,6 +14,32 @@ def _covered(monitors, x, y) -> bool:
     return any(m[0] <= x < m[0] + m[2] and m[1] <= y < m[1] + m[3] for m in monitors)
 
 
+def edge_push(monitors, pt, cursor):
+    """Which outer edge a mouse move pushes against: (side, x, y) with (x, y) on that edge, or None.
+
+    Windows tells the hook where a move *would* put the cursor, also past the last pixel of a screen,
+    and then keeps the cursor on the screen. So pushing into an edge shows up as a position off every
+    screen, while the cursor stays on the edge. `cursor()` returns where the cursor is before the move;
+    it is only called for such positions.
+    """
+    x, y = pt
+    if _covered(monitors, x, y):
+        return None
+    cx, cy = cursor()
+    m = next((r for r in monitors if r[0] <= cx < r[0] + r[2] and r[1] <= cy < r[1] + r[3]), None)
+    if m is None:
+        m = min(monitors, key=lambda r: max(r[0] - cx, cx - (r[0] + r[2] - 1), 0)
+                + max(r[1] - cy, cy - (r[1] + r[3] - 1), 0))
+    mx, my, mw, mh = m
+    ex, ey = min(max(x, mx), mx + mw - 1), min(max(y, my), my + mh - 1)
+    best = None
+    for side, over, behind in (("left", mx - x, (mx - 1, ey)), ("right", x - (mx + mw - 1), (mx + mw, ey)),
+                               ("top", my - y, (ex, my - 1)), ("bottom", y - (my + mh - 1), (ex, my + mh))):
+        if over > 0 and not _covered(monitors, *behind) and (best is None or over > best[1]):
+            best = (side, over)
+    return (best[0], ex, ey) if best else None
+
+
 def edge_side(monitors, x, y):
     """Return which outer edge of the desktop (x, y) touches, or None.
 

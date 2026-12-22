@@ -122,15 +122,54 @@ class WindowsGrabRaceTests(unittest.TestCase):
         b._cb = self.events.append
 
     def move(self, dx, dy):
-        """Windows computes the new position from the current cursor, asks the hook, then applies it."""
+        """Windows computes where the move would put the cursor, even off every screen, asks the hook,
+        then applies it while keeping the cursor on a screen."""
         W = self.W
         pt = (self.cursor[0] + dx, self.cursor[1] + dy)
         info = W.MSLLHOOKSTRUCT(W.wintypes.POINT(*pt), 0, 0, 0, 0)
         if self.b._mouse_proc(0, W.WM_MOUSEMOVE, ctypes.addressof(info)) != 1:
+            mons = self.b._mons
+            if not any(m[0] <= pt[0] < m[0] + m[2] and m[1] <= pt[1] < m[1] + m[3] for m in mons):
+                m = next(m for m in mons if m[0] <= self.cursor[0] < m[0] + m[2] and m[1] <= self.cursor[1] < m[1] + m[3])
+                pt = (min(max(pt[0], m[0]), m[0] + m[2] - 1), min(max(pt[1], m[1]), m[1] + m[3] - 1))
             self.cursor[:] = pt
 
     def moves(self):
         return [(e["dx"], e["dy"]) for e in self.events if e["t"] == "move"]
+
+    def edges(self):
+        return [(e["side"], e["x"], e["y"]) for e in self.events if e["t"] == "edge"]
+
+    def use_laptop_screens(self):
+        # The user's laptop: the 4K screen's top is 500 px below the main screen's, so nothing is above it.
+        self.b._mons = [(0, 0, 2560, 1440), (-6400, 882, 2560, 1440), (0, 1440, 2560, 1440), (-3840, 500, 3840, 2160)]
+
+    def test_pushing_into_an_edge_crosses_even_with_empty_space_beyond(self):
+        # Measured on Windows 11: pushing up at the 4K screen's top reported y=485..499 while the cursor stayed
+        # at 500, and at the top of the desktop y=-10 while it stayed at 0. Neither crossed before 0.2.3.
+        self.use_laptop_screens()
+        for start, step, edge in (([-2000, 540], (0, -14), ("top", -2000, 500)),
+                                  ([1500, 25], (0, -10), ("top", 1500, 0)),
+                                  ([40, 300], (-10, 0), ("left", 0, 300)),
+                                  ([-6360, 1600], (-10, 0), ("left", -6400, 1600))):
+            self.events.clear()
+            self.b._edge = self.W.EdgeThrottle()
+            self.cursor[:] = start
+            for _ in range(6):
+                self.move(*step)
+            self.assertEqual(self.edges()[:1], [edge])
+
+    def test_sliding_along_an_edge_or_turning_back_does_not_cross(self):
+        # These used to cross just as the hand turned back, so the pointer came straight home again.
+        self.use_laptop_screens()
+        self.cursor[:] = [1500, 0]
+        self.move(25, 0)
+        self.move(10, 3)
+        self.cursor[:] = [-2000, 500]
+        self.move(-30, 0)
+        self.assertEqual(self.edges(), [])
+        self.move(0, -5)
+        self.assertEqual(self.edges(), [("top", -2030, 500)])
 
     def test_move_applied_after_the_switch_does_not_bias_later_moves(self):
         # The pointer crosses the right edge of the lower screen while the mouse is still moving. Windows
@@ -148,11 +187,11 @@ class WindowsGrabRaceTests(unittest.TestCase):
         self.b.set_grab(False, warp=(2559, 1000))        # pointer came back from the phone on the right
         self.move(-2, 0)                                 # computed from the parked cursor: dropped
         self.assertEqual(self.cursor, [2559, 1000])
-        self.move(0, 5)                                  # sliding along the edge must not bounce back
-        self.assertEqual([e for e in self.events if e["t"] == "edge"], [])
-        self.move(-1, 0)
-        self.move(1, 0)                                  # leave the edge and push again: crosses
-        self.assertEqual([e["side"] for e in self.events if e["t"] == "edge"], ["right"])
+        self.move(2, 1)                                  # the hand twitches back right away: no bounce
+        self.assertEqual(self.edges(), [])
+        self.move(-1, 0)                                 # a move without pushing arms crossing again
+        self.move(4, 0)                                  # a real push right crosses
+        self.assertEqual(self.edges(), [("right", 2559, 1001)])
 
 
 def _fake_quartz():

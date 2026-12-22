@@ -79,8 +79,8 @@ To rebuild it: `cd android && gradlew assembleDebug` (needs JDK 17 and the Andro
    omnipointer join K7QX2-MZP9A --host 192.168.1.20   # if UDP discovery is blocked on your network
    ```
    On Android / Fire TV, open the app, enter the Group ID, tap **Connect**, then tap **Enable cursor & input** and turn on the *OmniPointer* accessibility service.
-3. **Arrange the screens**: drag each device's screen in the layout page so it matches where it sits on your desk. Edges snap together, and a **blue line** marks every edge where the pointer crosses to another device. If two screens have no blue line between them, drag one until it snaps against the other. Each screen shows a live preview, which you can turn off with **Screen previews**. Click **Identify** to flash a device's name on its screen, and watch the green glow and red dot to see where the pointer is.
-4. **Test it**: move the mouse past an edge that touches another screen. The pointer and keyboard now control that device. To come back, push a little past the edge. A small twitch right after crossing doesn't send the pointer back.
+3. **Arrange the screens**: drag each device's screen in the layout page so it matches where it sits on your desk. Edges snap together, and a **blue line** marks every edge where the pointer crosses to another device. If two screens have no blue line between them, drag one until it snaps against the other. A screen dropped on top of another slides out until they just touch. Each screen shows a live preview, which you can turn off with **Screen previews**. Click **Identify** to flash a device's name on its screen, and watch the green glow and red dot to see where the pointer is.
+4. **Test it**: push the mouse into an edge that touches another screen. The pointer and keyboard now control that device, and on Windows the PC's own cursor is hidden until the pointer comes back. To come back, push a little past the edge. A small twitch right after crossing doesn't send the pointer back.
    * **Shortcuts**, which work on the controller's keyboard wherever the pointer is:
 
      | | Windows / Linux keyboard | Mac keyboard |
@@ -138,7 +138,7 @@ The download site lives in `website/`, and the NAS copy is at **http://10.0.0.18
 
 ## Logs
 
-`host` and `join` write `~/.omnipointer/logs/omnipointer.log` (`%USERPROFILE%\.omnipointer\logs` on Windows). It's rotated at 2 MB and keeps 3 old files. The log records the version, the displays, devices joining and leaving with their layout, and every time the pointer moves between devices, with the reason and coordinates. Run with `-v` (for example `omnipointer -v host`) for more detail.
+`host` and `join` write `~/.omnipointer/logs/omnipointer.log` (`%USERPROFILE%\.omnipointer\logs` on Windows). It's rotated at 2 MB and keeps 3 old files. The log records the version, the displays, devices joining and leaving with their layout, every time the pointer moves between devices (with the reason and coordinates), and pushes against an edge where no device is placed (at most one line per edge every 5 seconds). Run with `-v` (for example `omnipointer -v host`) for more detail.
 
 ## Development
 

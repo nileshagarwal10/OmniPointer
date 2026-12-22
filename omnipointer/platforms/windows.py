@@ -9,7 +9,7 @@ from ctypes import wintypes
 
 from .. import keys as K
 from ..snapshot import bgra_to_rgb, png, thumb_size
-from .base import Backend, EdgeThrottle, edge_side
+from .base import Backend, EdgeThrottle, edge_push
 
 log = logging.getLogger("omnipointer.windows")
 
@@ -206,6 +206,69 @@ def _set_cursor_pos(x, y):
     user32.SetCursorPos(int(x), int(y))
 
 
+# Hiding the cursor while the pointer is on another device: a 1x1 invisible topmost window sits under the
+# parked cursor and sets no cursor shape (the approach Synergy/Barrier use). It only affects that one pixel,
+# so the cursor can never stay hidden anywhere else, even if OmniPointer stops.
+WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+
+
+class WNDCLASSW(ctypes.Structure):
+    _fields_ = [("style", wintypes.UINT), ("lpfnWndProc", WNDPROC), ("cbClsExtra", ctypes.c_int),
+                ("cbWndExtra", ctypes.c_int), ("hInstance", wintypes.HINSTANCE), ("hIcon", wintypes.HANDLE),
+                ("hCursor", wintypes.HANDLE), ("hbrBackground", wintypes.HANDLE),
+                ("lpszMenuName", wintypes.LPCWSTR), ("lpszClassName", wintypes.LPCWSTR)]
+
+
+user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+user32.DefWindowProcW.restype = LRESULT
+user32.RegisterClassW.argtypes = [ctypes.POINTER(WNDCLASSW)]
+user32.RegisterClassW.restype = wintypes.ATOM
+user32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+                                   ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                   wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID]
+user32.CreateWindowExW.restype = wintypes.HWND
+user32.DestroyWindow.argtypes = [wintypes.HWND]
+user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                ctypes.c_int, wintypes.UINT]
+user32.SetLayeredWindowAttributes.argtypes = [wintypes.HWND, wintypes.DWORD, wintypes.BYTE, wintypes.DWORD]
+user32.SetCursor.argtypes = [wintypes.HANDLE]
+user32.SetCursor.restype = wintypes.HANDLE
+WM_SETCURSOR, WM_MOUSEACTIVATE, MA_NOACTIVATE = 0x20, 0x21, 3
+WS_POPUP = 0x80000000
+WS_EX_TOPMOST, WS_EX_TOOLWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE = 0x8, 0x80, 0x80000, 0x08000000
+SWP_NOSIZE, SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE, SWP_SHOWWINDOW, SWP_HIDEWINDOW = 1, 2, 4, 0x10, 0x40, 0x80
+HWND_TOPMOST = wintypes.HWND(-1)
+LWA_ALPHA = 2
+_HIDER_CLASS = "OmniPointerCursorHider"
+_hider_class_ready = False
+
+
+@WNDPROC
+def _hider_proc(hwnd, msg, wparam, lparam):
+    if msg == WM_SETCURSOR:
+        user32.SetCursor(None)
+        return 1
+    if msg == WM_MOUSEACTIVATE:
+        return MA_NOACTIVATE
+    return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+
+def _create_hider():
+    """The hidden window, created on the hook thread so its messages are handled there; None on failure."""
+    global _hider_class_ready
+    hinst = kernel32.GetModuleHandleW(None)
+    if not _hider_class_ready:
+        wc = WNDCLASSW(0, _hider_proc, 0, 0, hinst, None, None, None, None, _HIDER_CLASS)
+        if not user32.RegisterClassW(ctypes.byref(wc)) and ctypes.get_last_error() != 1410:  # already exists
+            return None
+        _hider_class_ready = True
+    hwnd = user32.CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_NOACTIVATE,
+                                  _HIDER_CLASS, "OmniPointer", WS_POPUP, 0, 0, 1, 1, None, None, hinst, None)
+    if hwnd:
+        user32.SetLayeredWindowAttributes(hwnd, 0, 1, LWA_ALPHA)   # invisible, yet still under the cursor
+    return hwnd or None
+
+
 class WindowsBackend(Backend):
     platform = "windows"
     capture_kind = "desktop"
@@ -219,6 +282,8 @@ class WindowsBackend(Backend):
         self._pending_warp = None
         self._get_cursor = _cursor_pos        # replaceable in tests, so they never move the real cursor
         self._set_cursor = _set_cursor_pos
+        self._hider = None
+        self._hider_shown = False
         self._big_move_logged = 0.0
         self._mons = _monitors()
         self._mons_at = time.monotonic()
@@ -269,9 +334,11 @@ class WindowsBackend(Backend):
             self._pin_slack = max(16, min(m[2], m[3]) // 4)
             self._pending_warp = None
             self._grabbed = True
+            self._show_hider(*self._pin)   # the cursor is parked there next, and disappears
             log.debug("grab on (cursor parks at %s on the next mouse event)", self._pin)
         else:
             self._grabbed = False
+            self._hide_hider()
             if warp:
                 target = (int(warp[0]), int(warp[1]))
                 if self._thread and self._thread.is_alive():
@@ -280,6 +347,17 @@ class WindowsBackend(Backend):
                     self._set_cursor(*target)
             log.debug("grab off, warp to %s", warp)
 
+    def _show_hider(self, x, y):
+        if self._hider and not self._hider_shown:
+            self._hider_shown = True
+            user32.SetWindowPos(self._hider, HWND_TOPMOST, int(x), int(y), 1, 1, SWP_NOACTIVATE | SWP_SHOWWINDOW)
+
+    def _hide_hider(self):
+        if self._hider and self._hider_shown:
+            self._hider_shown = False
+            user32.SetWindowPos(self._hider, None, 0, 0, 0, 0,
+                                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW)
+
     def _hook_thread(self, ready):
         self._tid = kernel32.GetCurrentThreadId()
         hmod = kernel32.GetModuleHandleW(None)
@@ -287,6 +365,10 @@ class WindowsBackend(Backend):
         kh = user32.SetWindowsHookExW(WH_KEYBOARD_LL, self._kproc, hmod, 0)
         if not mh or not kh:
             log.error("Failed to install input hooks (error %s)", ctypes.get_last_error())
+        try:
+            self._hider = _create_hider()
+        except Exception:
+            log.exception("cursor hiding unavailable")
         ready.set()
         msg = wintypes.MSG()
         try:
@@ -298,6 +380,9 @@ class WindowsBackend(Backend):
                 user32.UnhookWindowsHookEx(mh)
             if kh:
                 user32.UnhookWindowsHookEx(kh)
+            if self._hider:
+                user32.DestroyWindow(self._hider)
+                self._hider, self._hider_shown = None, False
 
     def _mouse_proc(self, n, wparam, lparam):
         if n == 0 and self._cb:
@@ -328,13 +413,17 @@ class WindowsBackend(Backend):
     def _check_edge(self, x, y):
         if time.monotonic() - self._mons_at > 3:
             self._mons, self._mons_at = _monitors(), time.monotonic()
-        side = edge_side(self._mons, x, y)
+        # Only a push past the edge crosses. Landing exactly on the last pixel row isn't one: that also
+        # happens when the hand slides along the edge or turns back, and crossing then made the pointer
+        # come straight back.
+        push = edge_push(self._mons, (x, y), self._get_cursor)
         if self._edge_hold:
-            if side is None:
-                self._edge_hold = False  # left the edge: crossing is armed again
+            if push is None:
+                self._edge_hold = False  # moved without pushing past the edge: crossing is armed again
             return
-        if side and self._edge.ready(side):
-            self._emit({"t": "edge", "side": side, "x": x, "y": y})
+        if push and self._edge.ready(push[0]):
+            side, ex, ey = push
+            self._emit({"t": "edge", "side": side, "x": ex, "y": ey})
 
     def _grabbed_motion(self, msg, info):
         if msg == WM_MOUSEMOVE:

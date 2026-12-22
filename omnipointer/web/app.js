@@ -223,14 +223,33 @@
 
   async function endDrag() {
     if (!drag) return;
-    const { el, moved } = drag;
+    const { el, moved, id } = drag;
     el.classList.remove("dragging");
     drag = null;
-    if (moved) await saveLayout();
-    else render();
+    if (moved) {
+      const d = state.devices.find((x) => x.id === id);
+      if (d) resolveOverlap(d);
+      await saveLayout();
+    } else render();
   }
   stage.addEventListener("pointerup", endDrag);
   stage.addEventListener("pointercancel", endDrag);
+
+  // Dropped on top of another screen: slide it out to the nearest place where it just touches.
+  function resolveOverlap(d) {
+    if (!overlaps(d)) return;
+    const [w, h] = size(d);
+    let best = null;
+    for (const o of state.devices) {
+      if (o.id === d.id) continue;
+      const [ow, oh] = size(o);
+      for (const [x, y] of [[o.x - w, d.y], [o.x + ow, d.y], [d.x, o.y - h], [d.x, o.y + oh]]) {
+        const cost = Math.abs(x - d.x) + Math.abs(y - d.y);
+        if ((!best || cost < best.cost) && !overlaps({ ...d, x, y })) best = { x, y, cost };
+      }
+    }
+    if (best) { d.x = Math.round(best.x); d.y = Math.round(best.y); }
+  }
 
   async function saveLayout() {
     saveSeq++;  // polls issued before this save must not overwrite it

@@ -9,6 +9,7 @@ and the router injects absolute positions / buttons / keys into the active targe
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass, field
 
 from . import keys as K
@@ -84,6 +85,7 @@ class Router:
         self.gx = 0.0
         self.gy = 0.0
         self._push = 0.0
+        self._edge_logged: dict[str, float] = {}
         self._keys: set[str] = set()
         self._buttons: set[str] = set()
 
@@ -333,6 +335,10 @@ class Router:
         hit = self._neighbour_across(self.controller, src, side, gx, gy)
         if hit:
             self._switch(*hit, why=f"{side} edge at {int(x)},{int(y)}")
+        elif time.monotonic() - self._edge_logged.get(side, float("-inf")) > 5:
+            self._edge_logged[side] = time.monotonic()
+            log.info("%s: pushed against the %s edge at %d,%d, but no device is placed there",
+                     self._name(self.controller), side, x, y)
 
     def _on_move(self, dx, dy):
         if self.local_mode or self.active is None:
