@@ -29,7 +29,7 @@ It works like Mouse Without Borders, but across platforms. Move the pointer past
 irm http://10.0.0.18/omnipointer/downloads/install-windows.ps1 | iex
 ```
 
-This installs to `%LOCALAPPDATA%\Programs\OmniPointer` with Start Menu and Desktop shortcuts. You can also unzip `OmniPointer-Windows-x64-portable.zip` and run `OmniPointer.exe`.
+This installs to `%LOCALAPPDATA%\Programs\OmniPointer` with Start Menu and Desktop shortcuts. Run the same command again to update. If OmniPointer is running, the installer closes it, updates it, and starts it again with the same options. You can also unzip `OmniPointer-Windows-x64-portable.zip` and run `OmniPointer.exe`.
 Only use the single-file `OmniPointer-Windows-x64.exe` on personal PCs. It unpacks DLLs into `%TEMP%`, and Application Control policies on managed PCs block that with the error *"Bad Image … ucrtbase.dll (0xc0e90002)"*.
 
 **macOS** (needs Python 3.10+). In Terminal:
