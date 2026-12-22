@@ -78,4 +78,4 @@ $files = Get-ChildItem $out -File | Sort-Object Name | ForEach-Object {
 [ordered]@{ version = $version; built = (Get-Date).ToUniversalTime().ToString("o"); files = @($files) } |
     ConvertTo-Json -Depth 4 | Set-Content "$out\manifest.json" -Encoding utf8
 Remove-Item -Recurse -Force $work, (Join-Path $root "omnipointer.egg-info") -ErrorAction SilentlyContinue
-Get-ChildItem $out | Format-Table Name, Length -AutoSize
+Get-ChildItem $out | Format-Table Name, Length -AutoSize | Out-String
