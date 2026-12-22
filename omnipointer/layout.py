@@ -73,6 +73,7 @@ _BUTTONS = {"left", "right", "middle", "x1", "x2"}
 class Router:
     EDGE_REACH = 64  # global px gap tolerated between neighbouring screens
     EDGE_PUSH = 32   # global px the pointer must be pushed past a remote screen's edge to leave it
+    SETTLE = 0.3     # seconds after arriving on a device during which it can't go straight back
 
     def __init__(self, send, home_id: str | None = None):
         self._send = send
@@ -85,6 +86,9 @@ class Router:
         self.gx = 0.0
         self.gy = 0.0
         self._push = 0.0
+        self._clock = time.monotonic
+        self._came_from: str | None = None
+        self._arrived_at = float("-inf")
         self._edge_logged: dict[str, float] = {}
         self._keys: set[str] = set()
         self._buttons: set[str] = set()
@@ -291,6 +295,7 @@ class Router:
         if old and old in self.devices and self.devices[old].online:
             self._send(old, {"t": "capture", "on": False})
         self.controller = dev_id
+        self._came_from = None   # a different mouse now: nothing to bounce back from
         self._send(dev_id, {"t": "capture", "on": True})
         if dev.capture == CAPTURE_DESKTOP:
             if prev_active and prev_active != dev_id and self.devices[prev_active].online:
@@ -334,10 +339,12 @@ class Router:
         src = self._monitor_at(self.controller, gx, gy)
         hit = self._neighbour_across(self.controller, src, side, gx, gy)
         if hit:
-            self._switch(*hit, why=f"{side} edge at {int(x)},{int(y)}")
+            if not self._settling(hit[0]):
+                self._switch(*hit, why=f"{side} edge at {int(x)},{int(y)}", crossed=True)
         elif time.monotonic() - self._edge_logged.get(side, float("-inf")) > 5:
             self._edge_logged[side] = time.monotonic()
-            log.info("%s: pushed against the %s edge at %d,%d, but no device is placed there",
+            log.info("%s: pushed against the %s edge at %d,%d, but no device is placed there "
+                     "(devices that are offline or have their screen off don't count)",
                      self._name(self.controller), side, x, y)
 
     def _on_move(self, dx, dy):
@@ -352,19 +359,36 @@ class Router:
             # pointer resting on the border) doesn't send it straight back.
             self._push += _beyond(cur, nx, ny)
             if self._push >= self.EDGE_PUSH:
-                hit = self.device_at(nx, ny)
-                if hit:
-                    self._switch(hit[0], nx, ny, why="moved across")
+                hit = self._exit(cur, nx, ny)
+                if hit and self._settling(hit[0]):
+                    self._push = 0.0   # going back right after arriving: stay, it takes a fresh push
+                elif hit:
+                    self._switch(*hit, crossed=True)
                     return
-                for side in _exit_sides(cur, nx, ny):
-                    across = self._neighbour_across(self.active, cur, side, nx, ny)
-                    if across:
-                        self._switch(*across, why=f"{side} edge")
-                        return
             nx, ny = _clamp_into(cur, nx, ny)
         if (nx, ny) != (self.gx, self.gy):
             self.gx, self.gy = nx, ny
             self._send_pos()
+
+    def _exit(self, cur, nx, ny):
+        """Where a move off the active device's screens to (nx, ny) leads: (dev_id, x, y, why) or None."""
+        hit = self.device_at(nx, ny)
+        if hit:
+            return hit[0], nx, ny, "moved across"
+        for side in _exit_sides(cur, nx, ny):
+            across = self._neighbour_across(self.active, cur, side, nx, ny)
+            if across:
+                return (*across, f"{side} edge")
+        return None
+
+    def _settling(self, target: str) -> bool:
+        """The pointer only just arrived from `target`, so going back there now would be a bounce.
+
+        A hand rarely stops dead at an edge: the wobble right after a crossing used to carry the pointer
+        straight back. Nobody can see it arrive and decide to return that fast, so for SETTLE seconds
+        it stays (other devices are still reachable).
+        """
+        return target == self._came_from and self._clock() - self._arrived_at < self.SETTLE
 
     def _monitor_at(self, dev_id, gx, gy):
         mons = self.global_monitors(dev_id)
@@ -414,7 +438,7 @@ class Router:
         self._keys.clear()
         self._buttons.clear()
 
-    def _switch(self, target: str, gx: float, gy: float, why: str = ""):
+    def _switch(self, target: str, gx: float, gy: float, why: str = "", crossed: bool = False):
         old = self.active
         r = self._monitor_at(target, gx, gy)
         gx, gy = _clamp_into(r, gx, gy)
@@ -425,6 +449,9 @@ class Router:
                 self._release_active()
                 self._send(old, {"t": "leave"})
         self.active, self.gx, self.gy = target, gx, gy
+        if old != target:
+            # only a crossing settles: after a shortcut or a forced return the pointer may go straight back
+            self._came_from, self._arrived_at = (old if crossed else None), self._clock()
         if desktop_ctl:
             if target == self.controller:
                 lx, ly = self.to_local(target, gx, gy)

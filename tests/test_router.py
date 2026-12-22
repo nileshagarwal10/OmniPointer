@@ -33,6 +33,12 @@ def make(layout="right"):
     return r, rec
 
 
+def later(r, seconds=1.0):
+    """Let time pass: right after a crossing the router won't send the pointer straight back."""
+    now = r._clock() + seconds
+    r._clock = lambda: now
+
+
 class RouterTests(unittest.TestCase):
     def test_auto_place_to_the_right(self):
         r, _ = make()
@@ -67,6 +73,7 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(r.active, "phone")
         r.handle("pc", {"t": "move", "dx": 0, "dy": 1500})   # far below the PC's 1080 px
         self.assertEqual(r.active, "phone")
+        later(r)
         r.handle("pc", {"t": "move", "dx": -300, "dy": 0})   # push left: lands on the PC's bottom edge
         self.assertEqual(r.active, "pc")
         self.assertEqual(rec.to("pc", "grab")[-1], {"t": "grab", "on": False, "warp": [1919, 1079]})
@@ -90,6 +97,7 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(rec.to("mac", "pos")[-1], {"t": "pos", "x": 1439, "y": 500})
         r.handle("pc", {"t": "move", "dx": 0, "dy": -2000})
         self.assertEqual(rec.to("mac", "pos")[-1]["y"], 0)
+        later(r)
         rec.clear()
         r.handle("pc", {"t": "move", "dx": -1500, "dy": 300})
         self.assertEqual(r.active, "pc")
@@ -219,6 +227,7 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(r.active, "tv")
         self.assertEqual(rec.to("tv", "pos")[-1], {"t": "pos", "x": 901, "y": 1079})
         self.assertEqual({s[1] for s in r.links()}, {-695, -195})   # no line between the laptop's own screens
+        later(r)
         r.handle("pc", {"t": "move", "dx": 0, "dy": 80})   # and back down onto the same screen
         self.assertEqual(r.active, "pc")
         self.assertEqual(rec.to("pc", "grab")[-1], {"t": "grab", "on": False, "warp": [-2000, 500]})
@@ -229,8 +238,53 @@ class RouterTests(unittest.TestCase):
         r.handle("pc", {"t": "move", "dx": -12, "dy": 3})
         self.assertEqual(r.active, "mac")
         self.assertEqual(rec.to("mac", "pos")[-1], {"t": "pos", "x": 0, "y": 503})
+        later(r)
         r.handle("pc", {"t": "move", "dx": -25, "dy": 0})   # keeps pushing: now it goes back
         self.assertEqual(r.active, "pc")
+
+    def test_wobble_right_after_crossing_does_not_bounce_back(self):
+        # From a real log: the hand curved down-left right after pushing up into the Fire TV, and 141 ms
+        # later the pointer was back on the laptop.
+        rec = Recorder()
+        r = Router(rec, home_id="pc")
+        r.add_device(Device("pc", "Laptop", "windows", CAPTURE_DESKTOP, [
+            (0, 0, 2560, 1440), (-6400, 882, 2560, 1440), (0, 1440, 2560, 1440), (-3840, 500, 3840, 2160)]))
+        r.add_device(Device("tv", "Fire TV", "firetv", CAPTURE_NONE, [(0, 0, 1920, 1080)]))
+        r.set_placement("pc", 3901, -695)
+        r.set_placement("tv", 6457, -2361, scale=2)
+        r.set_controller("pc")
+        r.handle("pc", {"t": "edge", "side": "top", "x": -1206, "y": 500})
+        self.assertEqual(rec.to("tv", "pos")[-1], {"t": "pos", "x": 1319, "y": 1079})
+        r.handle("pc", {"t": "move", "dx": -845, "dy": 78})
+        self.assertEqual(r.active, "tv")
+        self.assertEqual(rec.to("tv", "pos")[-1]["y"], 1079)   # held on the TV's bottom row
+        later(r, Router.SETTLE)
+        r.handle("pc", {"t": "move", "dx": 0, "dy": 20})       # it takes a fresh push to go back
+        self.assertEqual(r.active, "tv")
+        r.handle("pc", {"t": "move", "dx": 0, "dy": 20})
+        self.assertEqual(r.active, "pc")
+
+    def test_coming_home_does_not_bounce_straight_back_out(self):
+        r, _ = make()
+        r.handle("pc", {"t": "edge", "side": "right", "x": 1919, "y": 500})
+        later(r)
+        r.handle("pc", {"t": "move", "dx": -100, "dy": 0})
+        self.assertEqual(r.active, "pc")
+        r.handle("pc", {"t": "edge", "side": "right", "x": 1919, "y": 500})
+        self.assertEqual(r.active, "pc")
+        later(r, Router.SETTLE)
+        r.handle("pc", {"t": "edge", "side": "right", "x": 1919, "y": 500})
+        self.assertEqual(r.active, "mac")
+
+    def test_other_devices_stay_reachable_right_after_crossing(self):
+        r, _ = make()
+        r.add_device(Device("phone", "Phone", "android", CAPTURE_NONE, [(0, 0, 1080, 2400)]))
+        r.set_placement("phone", 1920, 0, scale=0.3)   # 324 px wide, between the PC and the Mac
+        r.set_placement("mac", 1920 + 324, 0)
+        r.handle("pc", {"t": "edge", "side": "right", "x": 1919, "y": 500})
+        self.assertEqual(r.active, "phone")
+        r.handle("pc", {"t": "move", "dx": 400, "dy": 0})   # a quick swipe straight across the phone
+        self.assertEqual(r.active, "mac")
 
     def test_links_show_where_screens_connect(self):
         r, _ = make()
