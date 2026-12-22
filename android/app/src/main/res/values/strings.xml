@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OmniPointer</string>
+    <string name="a11y_description">Lets OmniPointer show a mouse cursor and perform taps, scrolls and typing on this device when you move your shared mouse and keyboard onto it from another computer in your OmniPointer group. Input only arrives from devices that know your Group ID.</string>
+</resources>

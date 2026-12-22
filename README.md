@@ -1,0 +1,122 @@
+# OmniPointer
+
+Use **one mouse and keyboard across all your devices over Wi-Fi**: Windows, macOS, Linux, Android phones/tablets, and Fire TV / Android TV.
+It works like Mouse Without Borders, but across platforms. Move the pointer past the edge of one screen and it appears on the next device. The keyboard follows the pointer.
+
+```
+ ┌──────────┐┌──────────────┐┌────────┐
+ │ MacBook  ││  Windows PC  ││ Phone  │   ← drag-and-drop layout (like Windows display settings)
+ └──────────┘└──────────────┘└────────┘
+                 ┌───────────┐
+                 │  Fire TV  │
+                 └───────────┘
+```
+
+## Concepts
+
+| Term | Meaning |
+|---|---|
+| **Hub** (the "server") | Any Windows/Mac/Linux machine running `omnipointer host`. It creates the **Group ID**, serves the layout page, and routes input. |
+| **Group ID** | A code like `K7QX2-MZP9A`. Devices that know it can join, and it is also the encryption secret. |
+| **Controller** | The device whose physical mouse and keyboard are shared. By default this is the hub. Click **"Use this mouse & keyboard"** on any device in the layout page to make it the controller, or open the Android app's trackpad to use a phone. |
+| **Target** | Any device the pointer is currently on. |
+
+## Install
+
+**Windows**: download the standalone `OmniPointer-Windows-x64.exe` from the website (no Python needed). Or install the Python package:
+
+**Windows / macOS / Linux** (Python 3.10+):
+
+```bash
+pip install ./OmniPointer            # or: pip install dist/omnipointer-0.1.0-py3-none-any.whl
+```
+
+* **macOS**: grant **Accessibility** and **Input Monitoring** to your Terminal (or Python) in *System Settings → Privacy & Security*, then restart it.
+* **Windows**: allow Python through the firewall when asked (Private networks).
+* **Linux (X11)**: joins as a target only (it can receive input but can't share its own mouse). `pynput` is installed automatically.
+
+**Android / Fire TV**: install `dist/OmniPointer-android-debug.apk`. On a phone, run `adb install` or open the file. On Fire TV, sideload it with *Downloader* or `adb connect <tv-ip>; adb install …`.
+To rebuild it: `cd android && gradlew assembleDebug` (needs JDK 17 and the Android SDK).
+
+## Use
+
+1. **Start the hub** on the machine you want as the server:
+   ```bash
+   omnipointer host
+   ```
+   It prints the **Group ID** and opens the layout page (`http://127.0.0.1:47812/?t=…`).
+2. **Join from every other device** on the same Wi-Fi:
+   ```bash
+   omnipointer join K7QX2-MZP9A          # the Group ID is remembered, so next time just: omnipointer join
+   omnipointer join K7QX2-MZP9A --host 192.168.1.20   # if UDP discovery is blocked on your network
+   ```
+   On Android / Fire TV, open the app, enter the Group ID, tap **Connect**, then tap **Enable cursor & input** and turn on the *OmniPointer* accessibility service.
+3. **Arrange the screens**: drag each device's screen in the layout page so it matches where it sits on your desk. Edges snap together. Click **Identify** to flash a device's name on its screen, and watch the green glow and red dot to see where the pointer is.
+4. **Test it**: move the mouse past an edge that touches another screen. The pointer and keyboard now control that device.
+   * Press **Ctrl+Alt+Shift+Q** to bring the pointer back to the controller at any time.
+   * **Ctrl ↔ ⌘** is swapped automatically between Mac and PC, so Ctrl+C on Windows becomes ⌘C on the Mac. You can change this per device.
+   * The **Size** slider resizes a screen in the layout. Use it for HiDPI screens or to change how fast the pointer moves on that device.
+5. **Switch the controller**: in the layout page, click **"Use this mouse & keyboard"** on the MacBook, for example, and its trackpad and keyboard drive everything. Or start a device as the controller directly with `omnipointer join --controller`.
+
+### On Android / Fire TV the shared mouse does
+
+| Input | Action |
+|---|---|
+| Left click / hold / drag | tap / long-press / swipe |
+| Wheel | scroll (swipe) |
+| Right click / middle click | Back / Home |
+| Typing | text in the focused field (Android 13+ uses a real input connection, older versions edit the field directly) |
+| Arrows, Tab, Enter | move focus and select (D-pad style on Fire TV) |
+| Esc, media keys, volume keys | Back, play/pause/next/prev, volume |
+
+Phones can also be the **controller**: **"Use this phone as trackpad & keyboard"** opens a trackpad (1 finger moves, tap clicks, 2 fingers scroll, 2-finger tap right-clicks) plus the soft keyboard.
+
+## Security
+
+* Joining needs the Group ID. Keys are derived with PBKDF2-SHA256 (200k iterations), each session gets its own keys, and every frame is encrypted with **AES-256-GCM** using per-direction counters (replay protection). LAN discovery only broadcasts a hash of the key.
+* The layout page listens on `127.0.0.1` only and needs the random token in the printed URL.
+* Use a private Group ID (`omnipointer new-code`). Anyone who knows it can join your group and send input.
+
+## Ports
+
+| Port | Purpose |
+|---|---|
+| UDP 47810 | discovery (broadcast) |
+| TCP 47811 | hub ↔ devices (encrypted) |
+| TCP 47812 | layout page (localhost) |
+
+## Website & releases
+
+The download site lives in `website/`, and the NAS copy is at **http://10.0.0.18/omnipointer/**.
+
+```powershell
+.\scripts\build.ps1        # builds into website\downloads: Windows .exe (PyInstaller), Android .apk, wheel,
+                           # macOS/Linux install scripts, source zip, plus manifest.json (sizes + SHA-256)
+.\scripts\deploy-nas.ps1   # mirrors website\ to \\10.0.0.18\web\omnipointer and adds a tile to the NAS homepage
+```
+
+`build.ps1 -BaseUrl <url>` changes the URL baked into the install scripts. Building the APK needs JDK 17 and the Android SDK, and the `.exe` needs `pip install pyinstaller`.
+
+## Development
+
+```bash
+python -m unittest discover -s tests        # router, key tables, crypto, full hub+client end-to-end
+python -m omnipointer host --backend fake   # dry run without touching your real mouse
+```
+
+Layout of the code:
+
+* `omnipointer/layout.py`: the screen geometry and routing state machine (pure logic, fully unit-tested)
+* `omnipointer/hub.py`, `client.py`, `agent.py`: networking and device roles
+* `omnipointer/crypto.py`: wire protocol (mirrored in `android/.../Crypto.kt`)
+* `omnipointer/platforms/`: Windows (low-level hooks + SendInput via ctypes), macOS (Quartz event tap), Linux (pynput), fake
+* `omnipointer/web/`: the drag-and-drop layout page
+* `android/`: Android / Fire TV app (Kotlin; accessibility service plus trackpad)
+
+## Known limitations
+
+* No clipboard or file sharing yet.
+* The secure desktop (UAC prompts, the Windows lock screen) and the macOS login window can't receive injected input. This is an OS restriction.
+* Android has no public API to inject a real mouse, so clicks are tap gestures and typing goes through accessibility. Some apps and games ignore these.
+* Android and Fire TV can't be the **hub**. A phone can be the **controller** through the trackpad screen. Fire TV is a target only.
+* Discovery assumes broadcast works on your Wi-Fi. If it doesn't (guest networks, client isolation), use `--host <hub-ip>`.

@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "omnipointer"
+version = "0.1.0"
+description = "Share one mouse & keyboard across Windows, macOS, Linux, Android and Fire TV over Wi-Fi"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "cryptography>=41",
+    "pyobjc-framework-Quartz>=10; sys_platform == 'darwin'",
+    "pynput>=1.7; sys_platform == 'linux'",
+]
+
+[project.scripts]
+omnipointer = "omnipointer.cli:main"
+
+[tool.setuptools]
+packages = ["omnipointer", "omnipointer.platforms"]
+
+[tool.setuptools.package-data]
+omnipointer = ["web/*"]

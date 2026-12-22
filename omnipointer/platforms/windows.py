@@ -1,0 +1,307 @@
+"""Windows backend: low-level hooks for capture, SendInput for injection (no extra deps)."""
+from __future__ import annotations
+
+import ctypes
+import logging
+import threading
+import time
+from ctypes import wintypes
+
+from .. import keys as K
+from .base import Backend, EdgeThrottle, edge_side
+
+log = logging.getLogger("omnipointer.windows")
+
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+
+def _enable_dpi_awareness():
+    try:
+        if user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):  # PER_MONITOR_AWARE_V2
+            return
+    except (AttributeError, OSError):
+        pass
+    try:
+        ctypes.WinDLL("shcore").SetProcessDpiAwareness(2)
+    except (AttributeError, OSError):
+        user32.SetProcessDPIAware()
+
+
+_enable_dpi_awareness()
+
+ULONG_PTR = ctypes.c_size_t
+LRESULT = ctypes.c_ssize_t
+
+WH_KEYBOARD_LL, WH_MOUSE_LL = 13, 14
+WM_QUIT = 0x0012
+WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP = 0x100, 0x101, 0x104, 0x105
+WM_MOUSEMOVE = 0x200
+WM_MOUSEWHEEL, WM_MOUSEHWHEEL = 0x20A, 0x20E
+WM_XBUTTONDOWN, WM_XBUTTONUP = 0x20B, 0x20C
+_BTN_MSGS = {0x201: ("left", True), 0x202: ("left", False), 0x204: ("right", True),
+             0x205: ("right", False), 0x207: ("middle", True), 0x208: ("middle", False)}
+LLMHF_INJECTED = 0x1
+LLKHF_EXTENDED, LLKHF_INJECTED = 0x1, 0x10
+
+INPUT_MOUSE, INPUT_KEYBOARD = 0, 1
+MOUSEEVENTF_MOVE, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_VIRTUALDESK = 0x1, 0x8000, 0x4000
+MOUSEEVENTF_WHEEL, MOUSEEVENTF_HWHEEL = 0x800, 0x1000
+_BTN_FLAGS = {"left": (0x2, 0x4, 0), "right": (0x8, 0x10, 0), "middle": (0x20, 0x40, 0),
+              "x1": (0x80, 0x100, 1), "x2": (0x80, 0x100, 2)}
+KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP = 0x1, 0x2
+SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN = 76, 77, 78, 79
+
+
+class MSLLHOOKSTRUCT(ctypes.Structure):
+    _fields_ = [("pt", wintypes.POINT), ("mouseData", wintypes.DWORD), ("flags", wintypes.DWORD),
+                ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
+
+
+class KBDLLHOOKSTRUCT(ctypes.Structure):
+    _fields_ = [("vkCode", wintypes.DWORD), ("scanCode", wintypes.DWORD), ("flags", wintypes.DWORD),
+                ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
+
+
+class MOUSEINPUT(ctypes.Structure):
+    _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("mouseData", wintypes.DWORD),
+                ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
+
+
+class KEYBDINPUT(ctypes.Structure):
+    _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD),
+                ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
+
+
+class HARDWAREINPUT(ctypes.Structure):
+    _fields_ = [("uMsg", wintypes.DWORD), ("wParamL", wintypes.WORD), ("wParamH", wintypes.WORD)]
+
+
+class _INPUTUNION(ctypes.Union):
+    _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT), ("hi", HARDWAREINPUT)]
+
+
+class INPUT(ctypes.Structure):
+    _anonymous_ = ("u",)
+    _fields_ = [("type", wintypes.DWORD), ("u", _INPUTUNION)]
+
+
+class MONITORINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
+                ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+
+
+HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+MONITORENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HMONITOR, wintypes.HDC,
+                                     ctypes.POINTER(wintypes.RECT), wintypes.LPARAM)
+
+user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, wintypes.HINSTANCE, wintypes.DWORD]
+user32.SetWindowsHookExW.restype = ctypes.c_void_p
+user32.CallNextHookEx.argtypes = [ctypes.c_void_p, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM]
+user32.CallNextHookEx.restype = LRESULT
+user32.UnhookWindowsHookEx.argtypes = [ctypes.c_void_p]
+user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
+user32.PostThreadMessageW.argtypes = [wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
+user32.SendInput.restype = wintypes.UINT
+user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
+user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+user32.EnumDisplayMonitors.argtypes = [wintypes.HDC, ctypes.c_void_p, MONITORENUMPROC, wintypes.LPARAM]
+user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(MONITORINFO)]
+user32.MapVirtualKeyW.argtypes = [wintypes.UINT, wintypes.UINT]
+user32.MapVirtualKeyW.restype = wintypes.UINT
+kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+
+
+def _monitors():
+    mons = []
+
+    def cb(hmon, _hdc, _rect, _data):
+        info = MONITORINFO()
+        info.cbSize = ctypes.sizeof(MONITORINFO)
+        if user32.GetMonitorInfoW(hmon, ctypes.byref(info)):
+            r = info.rcMonitor
+            mons.append(((r.left, r.top, r.right - r.left, r.bottom - r.top), bool(info.dwFlags & 1)))
+        return True
+
+    user32.EnumDisplayMonitors(None, None, MONITORENUMPROC(cb), 0)
+    mons.sort(key=lambda m: not m[1])  # primary first
+    return [m[0] for m in mons] or [(0, 0, user32.GetSystemMetrics(0), user32.GetSystemMetrics(1))]
+
+
+class WindowsBackend(Backend):
+    platform = "windows"
+    capture_kind = "desktop"
+
+    def __init__(self):
+        super().__init__()
+        self._cb = None
+        self._thread = None
+        self._tid = None
+        self._grabbed = False
+        self._pin = (0, 0)
+        self._mons = _monitors()
+        self._mons_at = time.monotonic()
+        self._edge = EdgeThrottle()
+        self._wheel_acc = [0.0, 0.0]
+        self._mproc = HOOKPROC(self._mouse_proc)
+        self._kproc = HOOKPROC(self._key_proc)
+
+    def monitors(self):
+        self._mons = _monitors()
+        self._mons_at = time.monotonic()
+        return list(self._mons)
+
+    # ------------------------------------------------------------ capture
+    def start_capture(self, callback):
+        self._cb = callback
+        if self._thread and self._thread.is_alive():
+            return
+        ready = threading.Event()
+        self._thread = threading.Thread(target=self._hook_thread, args=(ready,), name="omp-hooks", daemon=True)
+        self._thread.start()
+        ready.wait(5)
+
+    def stop_capture(self):
+        self.set_grab(False)
+        self._cb = None
+        if self._tid:
+            user32.PostThreadMessageW(self._tid, WM_QUIT, 0, 0)
+        if self._thread:
+            self._thread.join(2)
+        self._thread = None
+        self._tid = None
+
+    def set_grab(self, on, warp=None):
+        if on:
+            m = self._mons[0]
+            self._pin = (m[0] + m[2] // 2, m[1] + m[3] // 2)
+            self._grabbed = True
+            user32.SetCursorPos(*self._pin)
+        else:
+            self._grabbed = False
+            if warp:
+                user32.SetCursorPos(int(warp[0]), int(warp[1]))
+
+    def _hook_thread(self, ready):
+        self._tid = kernel32.GetCurrentThreadId()
+        hmod = kernel32.GetModuleHandleW(None)
+        mh = user32.SetWindowsHookExW(WH_MOUSE_LL, self._mproc, hmod, 0)
+        kh = user32.SetWindowsHookExW(WH_KEYBOARD_LL, self._kproc, hmod, 0)
+        if not mh or not kh:
+            log.error("Failed to install input hooks (error %s)", ctypes.get_last_error())
+        ready.set()
+        msg = wintypes.MSG()
+        try:
+            while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+                user32.TranslateMessage(ctypes.byref(msg))
+                user32.DispatchMessageW(ctypes.byref(msg))
+        finally:
+            if mh:
+                user32.UnhookWindowsHookEx(mh)
+            if kh:
+                user32.UnhookWindowsHookEx(kh)
+
+    def _emit(self, ev):
+        cb = self._cb
+        if cb:
+            cb(ev)
+
+    def _mouse_proc(self, n, wparam, lparam):
+        if n == 0 and self._cb:
+            try:
+                info = ctypes.cast(lparam, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
+                if not info.flags & LLMHF_INJECTED:
+                    if self._grabbed:
+                        self._grabbed_mouse(wparam, info)
+                        return 1
+                    if wparam == WM_MOUSEMOVE:
+                        self._check_edge(info.pt.x, info.pt.y)
+            except Exception:
+                log.exception("mouse hook")
+        return user32.CallNextHookEx(None, n, wparam, lparam)
+
+    def _check_edge(self, x, y):
+        if time.monotonic() - self._mons_at > 3:
+            self._mons, self._mons_at = _monitors(), time.monotonic()
+        side = edge_side(self._mons, x, y)
+        if side and self._edge.ready(side):
+            self._emit({"t": "edge", "side": side, "x": x, "y": y})
+
+    def _grabbed_mouse(self, msg, info):
+        if msg == WM_MOUSEMOVE:
+            dx, dy = info.pt.x - self._pin[0], info.pt.y - self._pin[1]
+            if dx or dy:
+                self._emit({"t": "move", "dx": dx, "dy": dy})
+        elif msg in _BTN_MSGS:
+            b, down = _BTN_MSGS[msg]
+            self._emit({"t": "btn", "b": b, "down": down})
+        elif msg in (WM_XBUTTONDOWN, WM_XBUTTONUP):
+            b = "x1" if (info.mouseData >> 16) == 1 else "x2"
+            self._emit({"t": "btn", "b": b, "down": msg == WM_XBUTTONDOWN})
+        elif msg in (WM_MOUSEWHEEL, WM_MOUSEHWHEEL):
+            delta = ctypes.c_short((info.mouseData >> 16) & 0xFFFF).value / 120.0
+            if msg == WM_MOUSEWHEEL:
+                self._emit({"t": "wheel", "dx": 0, "dy": delta})
+            else:
+                self._emit({"t": "wheel", "dx": delta, "dy": 0})
+
+    def _key_proc(self, n, wparam, lparam):
+        if n == 0 and self._grabbed and self._cb:
+            try:
+                info = ctypes.cast(lparam, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
+                if not info.flags & LLKHF_INJECTED:
+                    name = K.from_windows(info.vkCode, bool(info.flags & LLKHF_EXTENDED))
+                    if name:
+                        self._emit({"t": "key", "k": name, "down": wparam in (WM_KEYDOWN, WM_SYSKEYDOWN)})
+                    return 1
+            except Exception:
+                log.exception("keyboard hook")
+        return user32.CallNextHookEx(None, n, wparam, lparam)
+
+    # ---------------------------------------------------------- injection
+    @staticmethod
+    def _send(*inputs):
+        arr = (INPUT * len(inputs))(*inputs)
+        user32.SendInput(len(inputs), arr, ctypes.sizeof(INPUT))
+
+    @staticmethod
+    def _mouse_input(dx=0, dy=0, data=0, flags=0):
+        inp = INPUT(type=INPUT_MOUSE)
+        inp.mi = MOUSEINPUT(dx, dy, data & 0xFFFFFFFF, flags, 0, 0)
+        return inp
+
+    def move_to(self, x, y):
+        vx, vy = user32.GetSystemMetrics(SM_XVIRTUALSCREEN), user32.GetSystemMetrics(SM_YVIRTUALSCREEN)
+        vw, vh = user32.GetSystemMetrics(SM_CXVIRTUALSCREEN), user32.GetSystemMetrics(SM_CYVIRTUALSCREEN)
+        nx = int(round((x - vx) * 65535 / max(vw - 1, 1)))
+        ny = int(round((y - vy) * 65535 / max(vh - 1, 1)))
+        self._send(self._mouse_input(nx, ny, 0, MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK))
+
+    def _button(self, b, down):
+        if b not in _BTN_FLAGS:
+            return
+        dn, up, data = _BTN_FLAGS[b]
+        self._send(self._mouse_input(0, 0, data, dn if down else up))
+
+    def scroll(self, dx, dy):
+        out = []
+        for i, (val, flag) in enumerate(((dy, MOUSEEVENTF_WHEEL), (dx, MOUSEEVENTF_HWHEEL))):
+            self._wheel_acc[i] += float(val) * 120
+            amount = int(self._wheel_acc[i])
+            if amount:
+                self._wheel_acc[i] -= amount
+                out.append(self._mouse_input(0, 0, amount, flag))
+        if out:
+            self._send(*out)
+
+    def _key(self, name, down):
+        code = K.to_windows(name)
+        if not code:
+            return
+        vk, ext = code
+        inp = INPUT(type=INPUT_KEYBOARD)
+        flags = (KEYEVENTF_EXTENDEDKEY if ext else 0) | (0 if down else KEYEVENTF_KEYUP)
+        inp.ki = KEYBDINPUT(vk, user32.MapVirtualKeyW(vk, 0), flags, 0, 0)
+        self._send(inp)

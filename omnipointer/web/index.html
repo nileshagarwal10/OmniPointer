@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OmniPointer – Arrange screens</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">🖱️ OmniPointer</div>
+    <div class="group">
+      Group ID <code id="code">…</code>
+      <button id="copy" title="Copy Group ID">Copy</button>
+    </div>
+    <div id="status" class="status">connecting…</div>
+  </header>
+
+  <main>
+    <section class="stage-wrap">
+      <div class="toolbar">
+        <span>Drag screens to match how they sit on your desk. Edges snap together.</span>
+        <span class="spacer"></span>
+        <button id="identify-all">Identify all</button>
+        <button id="arrange">Auto-arrange</button>
+      </div>
+      <div id="stage" aria-label="Screen layout"></div>
+      <div class="legend">
+        <span><i class="dot ctl"></i> controller (shares its mouse &amp; keyboard)</span>
+        <span><i class="dot act"></i> pointer is here</span>
+        <span><i class="dot off"></i> offline</span>
+        <span>Return pointer to controller: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd></span>
+      </div>
+    </section>
+
+    <aside>
+      <h2>Devices</h2>
+      <div id="devices"></div>
+      <h2>Add a device</h2>
+      <ol class="help">
+        <li>Install OmniPointer on the device (same Wi-Fi).</li>
+        <li>Desktop: <code>omnipointer join <span class="code-inline">CODE</span></code></li>
+        <li>Android / Fire TV: open the app, enter the Group ID, tap <b>Connect</b>, and enable the accessibility service.</li>
+        <li>It appears here — drag it next to the screen it sits beside, then move the mouse across.</li>
+      </ol>
+    </aside>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

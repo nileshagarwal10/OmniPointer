@@ -1,0 +1,251 @@
+"""macOS backend: Quartz event tap for capture, CGEventPost for injection.
+
+Requires `pyobjc-framework-Quartz` and the Accessibility + Input Monitoring permissions
+for the terminal / Python / bundled app running OmniPointer.
+"""
+from __future__ import annotations
+
+import logging
+import math
+import threading
+import time
+
+import Quartz as Q
+
+from .. import keys as K
+from .base import Backend, EdgeThrottle, edge_side
+
+log = logging.getLogger("omnipointer.macos")
+
+_MOVE_TYPES = {Q.kCGEventMouseMoved, Q.kCGEventLeftMouseDragged,
+               Q.kCGEventRightMouseDragged, Q.kCGEventOtherMouseDragged}
+_BTN_TYPES = {Q.kCGEventLeftMouseDown: ("left", True), Q.kCGEventLeftMouseUp: ("left", False),
+              Q.kCGEventRightMouseDown: ("right", True), Q.kCGEventRightMouseUp: ("right", False)}
+_OTHER_BTN = {2: "middle", 3: "x1", 4: "x2"}
+_TAP_DISABLED = {0xFFFFFFFE, 0xFFFFFFFF}
+
+# Device-dependent modifier bits (left/right aware) + generic mask bit.
+_MOD_BITS = {
+    "ctrl_l": (0x00001, 0x40000), "ctrl_r": (0x02000, 0x40000),
+    "shift_l": (0x00002, 0x20000), "shift_r": (0x00004, 0x20000),
+    "cmd_l": (0x00008, 0x100000), "cmd_r": (0x00010, 0x100000),
+    "alt_l": (0x00020, 0x80000), "alt_r": (0x00040, 0x80000),
+}
+
+_DOWN = {"left": Q.kCGEventLeftMouseDown, "right": Q.kCGEventRightMouseDown}
+_UP = {"left": Q.kCGEventLeftMouseUp, "right": Q.kCGEventRightMouseUp}
+_DRAG = {"left": Q.kCGEventLeftMouseDragged, "right": Q.kCGEventRightMouseDragged}
+_BTN_NUM = {"left": 0, "right": 1, "middle": 2, "x1": 3, "x2": 4}
+
+
+def _monitors():
+    err, ids, count = Q.CGGetActiveDisplayList(16, None, None)
+    main = Q.CGMainDisplayID()
+    out = []
+    for d in sorted(ids[:count] if ids else [main], key=lambda d: d != main):
+        b = Q.CGDisplayBounds(d)
+        out.append((int(b.origin.x), int(b.origin.y), int(b.size.width), int(b.size.height)))
+    return out
+
+
+class MacBackend(Backend):
+    platform = "macos"
+    capture_kind = "desktop"
+
+    def __init__(self):
+        super().__init__()
+        self._cb = None
+        self._grabbed = False
+        self._thread = None
+        self._runloop = None
+        self._tap = None
+        self._mons = _monitors()
+        self._mons_at = time.monotonic()
+        self._edge = EdgeThrottle()
+        self._pos = (0.0, 0.0)
+        self._mods = set()
+        self._last_click = (None, 0.0, (0, 0), 0)
+        self._scroll_acc = [0.0, 0.0]
+
+    def monitors(self):
+        self._mons, self._mons_at = _monitors(), time.monotonic()
+        return list(self._mons)
+
+    # ------------------------------------------------------------ capture
+    def start_capture(self, callback):
+        self._cb = callback
+        if self._thread and self._thread.is_alive():
+            return
+        ready = threading.Event()
+        self._thread = threading.Thread(target=self._tap_thread, args=(ready,), name="omp-tap", daemon=True)
+        self._thread.start()
+        ready.wait(5)
+
+    def stop_capture(self):
+        self.set_grab(False)
+        self._cb = None
+        if self._runloop is not None:
+            Q.CFRunLoopStop(self._runloop)
+        if self._thread:
+            self._thread.join(2)
+        self._thread = None
+
+    def set_grab(self, on, warp=None):
+        if on and not self._grabbed:
+            self._grabbed = True
+            Q.CGAssociateMouseAndMouseCursorPosition(False)
+        elif not on:
+            was = self._grabbed
+            self._grabbed = False
+            if was:
+                Q.CGAssociateMouseAndMouseCursorPosition(True)
+            if warp:
+                Q.CGWarpMouseCursorPosition((float(warp[0]), float(warp[1])))
+                Q.CGAssociateMouseAndMouseCursorPosition(True)
+
+    def _tap_thread(self, ready):
+        types = list(_MOVE_TYPES) + list(_BTN_TYPES) + [
+            Q.kCGEventOtherMouseDown, Q.kCGEventOtherMouseUp, Q.kCGEventScrollWheel,
+            Q.kCGEventKeyDown, Q.kCGEventKeyUp, Q.kCGEventFlagsChanged]
+        mask = 0
+        for t in types:
+            mask |= 1 << t
+        self._tap = Q.CGEventTapCreate(Q.kCGSessionEventTap, Q.kCGHeadInsertEventTap,
+                                       Q.kCGEventTapOptionDefault, mask, self._on_event, None)
+        if not self._tap:
+            log.error("Cannot create event tap. Grant Accessibility and Input Monitoring permission "
+                      "(System Settings > Privacy & Security) to this app/terminal, then restart.")
+            ready.set()
+            return
+        src = Q.CFMachPortCreateRunLoopSource(None, self._tap, 0)
+        self._runloop = Q.CFRunLoopGetCurrent()
+        Q.CFRunLoopAddSource(self._runloop, src, Q.kCFRunLoopCommonModes)
+        Q.CGEventTapEnable(self._tap, True)
+        ready.set()
+        Q.CFRunLoopRun()
+        self._runloop = None
+
+    def _emit(self, ev):
+        cb = self._cb
+        if cb:
+            cb(ev)
+
+    def _on_event(self, proxy, etype, event, refcon):
+        try:
+            if etype in _TAP_DISABLED:
+                Q.CGEventTapEnable(self._tap, True)
+                return event
+            if not self._cb:
+                return event
+            if not self._grabbed:
+                if etype in _MOVE_TYPES:
+                    loc = Q.CGEventGetLocation(event)
+                    self._check_edge(math.floor(loc.x), math.floor(loc.y))
+                return event
+            self._grabbed_event(etype, event)
+            return None
+        except Exception:
+            log.exception("event tap")
+            return event
+
+    def _check_edge(self, x, y):
+        if time.monotonic() - self._mons_at > 3:
+            self._mons, self._mons_at = _monitors(), time.monotonic()
+        side = edge_side(self._mons, x, y)
+        if side and self._edge.ready(side):
+            self._emit({"t": "edge", "side": side, "x": x, "y": y})
+
+    def _grabbed_event(self, etype, event):
+        if etype in _MOVE_TYPES:
+            dx = Q.CGEventGetIntegerValueField(event, Q.kCGMouseEventDeltaX)
+            dy = Q.CGEventGetIntegerValueField(event, Q.kCGMouseEventDeltaY)
+            if dx or dy:
+                self._emit({"t": "move", "dx": dx, "dy": dy})
+        elif etype in _BTN_TYPES:
+            b, down = _BTN_TYPES[etype]
+            self._emit({"t": "btn", "b": b, "down": down})
+        elif etype in (Q.kCGEventOtherMouseDown, Q.kCGEventOtherMouseUp):
+            num = Q.CGEventGetIntegerValueField(event, Q.kCGMouseEventButtonNumber)
+            b = _OTHER_BTN.get(num)
+            if b:
+                self._emit({"t": "btn", "b": b, "down": etype == Q.kCGEventOtherMouseDown})
+        elif etype == Q.kCGEventScrollWheel:
+            dy = Q.CGEventGetDoubleValueField(event, Q.kCGScrollWheelEventFixedPtDeltaAxis1)
+            dx = Q.CGEventGetDoubleValueField(event, Q.kCGScrollWheelEventFixedPtDeltaAxis2)
+            if dx or dy:
+                self._emit({"t": "wheel", "dx": dx, "dy": dy})
+        elif etype in (Q.kCGEventKeyDown, Q.kCGEventKeyUp):
+            name = K.from_mac(Q.CGEventGetIntegerValueField(event, Q.kCGKeyboardEventKeycode))
+            if name:
+                self._emit({"t": "key", "k": name, "down": etype == Q.kCGEventKeyDown})
+        elif etype == Q.kCGEventFlagsChanged:
+            code = Q.CGEventGetIntegerValueField(event, Q.kCGKeyboardEventKeycode)
+            name = K.from_mac(code)
+            flags = Q.CGEventGetFlags(event)
+            if name == "caps_lock":
+                self._emit({"t": "key", "k": name, "down": True})
+                self._emit({"t": "key", "k": name, "down": False})
+            elif name in _MOD_BITS:
+                self._emit({"t": "key", "k": name, "down": bool(flags & _MOD_BITS[name][0])})
+
+    # ---------------------------------------------------------- injection
+    def _flags(self):
+        f = 0
+        for m in self._mods:
+            dev, gen = _MOD_BITS[m]
+            f |= dev | gen
+        return f
+
+    def _post(self, ev):
+        Q.CGEventSetFlags(ev, self._flags())
+        Q.CGEventPost(Q.kCGHIDEventTap, ev)
+
+    def move_to(self, x, y):
+        self._pos = (float(x), float(y))
+        held = [b for b in ("left", "right", "middle", "x1", "x2") if b in self._held_buttons]
+        if held:
+            b = held[0]
+            etype = _DRAG.get(b, Q.kCGEventOtherMouseDragged)
+            ev = Q.CGEventCreateMouseEvent(None, etype, self._pos, _BTN_NUM[b])
+        else:
+            ev = Q.CGEventCreateMouseEvent(None, Q.kCGEventMouseMoved, self._pos, 0)
+        self._post(ev)
+
+    def _button(self, b, down):
+        if b not in _BTN_NUM:
+            return
+        if b in _DOWN:
+            etype = _DOWN[b] if down else _UP[b]
+        else:
+            etype = Q.kCGEventOtherMouseDown if down else Q.kCGEventOtherMouseUp
+        ev = Q.CGEventCreateMouseEvent(None, etype, self._pos, _BTN_NUM[b])
+        if down:
+            last_b, last_t, last_p, count = self._last_click
+            now = time.monotonic()
+            near = abs(last_p[0] - self._pos[0]) < 5 and abs(last_p[1] - self._pos[1]) < 5
+            count = count + 1 if (last_b == b and now - last_t < 0.45 and near) else 1
+            self._last_click = (b, now, self._pos, count)
+        Q.CGEventSetIntegerValueField(ev, Q.kCGMouseEventClickState, self._last_click[3])
+        self._post(ev)
+
+    def scroll(self, dx, dy):
+        self._scroll_acc[0] += float(dy) * 40
+        self._scroll_acc[1] += float(dx) * 40
+        py, px = int(self._scroll_acc[0]), int(self._scroll_acc[1])
+        if not (px or py):
+            return
+        self._scroll_acc[0] -= py
+        self._scroll_acc[1] -= px
+        ev = Q.CGEventCreateScrollWheelEvent(None, Q.kCGScrollEventUnitPixel, 2, py, px)
+        self._post(ev)
+
+    def _key(self, name, down):
+        code = K.to_mac(name)
+        if code is None:
+            return
+        if name in _MOD_BITS:
+            (self._mods.add if down else self._mods.discard)(name)
+        ev = Q.CGEventCreateKeyboardEvent(None, code, bool(down))
+        if name in _MOD_BITS:
+            Q.CGEventSetType(ev, Q.kCGEventFlagsChanged)
+        self._post(ev)

@@ -1,0 +1,9 @@
+__pycache__/
+*.egg-info/
+build/
+dist/
+website/downloads/
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties

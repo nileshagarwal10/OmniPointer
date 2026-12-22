@@ -1,0 +1,112 @@
+"""A device that joins a hub's group: receives injected input, and can act as controller."""
+from __future__ import annotations
+
+import asyncio
+import logging
+
+from . import config
+from .agent import Agent
+from .crypto import AuthError, client_handshake, derive_master, group_tag
+from .discovery import DISCOVERY_PORT, discover
+from .hub import HUB_PORT
+from .platforms import get_backend
+
+log = logging.getLogger("omnipointer.client")
+
+PING_INTERVAL = 5
+
+
+class Client:
+    def __init__(self, code: str, host: str | None = None, port: int = HUB_PORT, name: str | None = None,
+                 backend=None, want_controller: bool = False, discovery_port: int = DISCOVERY_PORT):
+        self.code = code
+        self.host = host
+        self.port = port
+        self.backend = backend
+        self.want_controller = want_controller
+        self.discovery_port = discovery_port
+        self.dev_id, default_name = config.device_identity()
+        self.name = name or default_name
+        self.connected = asyncio.Event()
+        self.agent = None
+        self._stop = False
+
+    async def run(self, once: bool = False):
+        loop = asyncio.get_running_loop()
+        self.master = await loop.run_in_executor(None, derive_master, self.code)
+        tag = group_tag(self.master)
+        self.backend = self.backend or get_backend()
+        delay = 1
+        while not self._stop:
+            host, port = self.host, self.port
+            if not host:
+                found = await asyncio.to_thread(discover, tag, 2.5, self.discovery_port)
+                if not found:
+                    log.info("Searching for the hub of this group on the LAN...")
+                    await asyncio.sleep(delay)
+                    delay = min(delay * 2, 10)
+                    continue
+                host, port = found[0], int(found[1].get("port", self.port))
+            try:
+                await self._session(host, port)
+                delay = 1
+            except AuthError as e:
+                log.error("Hub at %s refused us: %s", host, e)
+            except (OSError, asyncio.IncompleteReadError, asyncio.TimeoutError) as e:
+                log.warning("Connection to %s:%s lost: %s", host, port, e or type(e).__name__)
+            if once or self._stop:
+                break
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 10)
+
+    def stop(self):
+        self._stop = True
+
+    def _hello(self):
+        return {"t": "hello", "v": 1, "id": self.dev_id, "name": self.name,
+                "platform": self.backend.platform, "capture": self.backend.capture_kind,
+                "monitors": [list(m) for m in self.backend.monitors()]}
+
+    async def _session(self, host, port):
+        loop = asyncio.get_running_loop()
+        reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), 5)
+        ch = await asyncio.wait_for(client_handshake(reader, writer, self.master), 5)
+        self.agent = agent = Agent(self.backend, loop, ch.send)
+        pinger = None
+        try:
+            ch.send(self._hello())
+            try:
+                welcome = await asyncio.wait_for(ch.recv(), 5)
+            except asyncio.IncompleteReadError:
+                raise AuthError("hub closed the connection - is the Group ID correct?") from None
+            if welcome.get("t") != "welcome":
+                raise AuthError("unexpected reply")
+            log.info("Connected to hub '%s' at %s:%s", welcome.get("name"), host, port)
+            self.connected.set()
+            if self.want_controller:
+                ch.send({"t": "request_controller"})
+            pinger = asyncio.create_task(self._pinger(ch))
+            while True:
+                msg = await asyncio.wait_for(ch.recv(), 4 * PING_INTERVAL)
+                if msg.get("t") not in ("pong", "welcome"):
+                    agent.handle(msg)
+        finally:
+            self.connected.clear()
+            if pinger:
+                pinger.cancel()
+            agent.shutdown()
+            ch.close()
+
+    async def _pinger(self, ch):
+        loop = asyncio.get_running_loop()
+        last = None
+        while True:
+            await asyncio.sleep(PING_INTERVAL)
+            ch.send({"t": "ping"})
+            try:
+                mons = [list(m) for m in await loop.run_in_executor(None, self.backend.monitors)]
+                if last is not None and mons != last:
+                    ch.send({"t": "monitors", "monitors": mons})
+                last = mons
+            except Exception:
+                log.exception("monitor refresh")

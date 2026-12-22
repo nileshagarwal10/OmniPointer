@@ -1,0 +1,167 @@
+"""Command line entry point: `omnipointer host | join | info | new-code`."""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+import sys
+import webbrowser
+
+from . import __version__, config
+from .crypto import derive_master, generate_code, normalize_code
+
+
+def _set_name(name):
+    if name:
+        config.device_identity()
+        data = config.load("device.json")
+        data["name"] = name
+        config.save("device.json", data)
+
+
+def _format_code(code: str) -> str:
+    norm = normalize_code(code)
+    return f"{norm[:5]}-{norm[5:]}" if len(norm) == 10 else norm
+
+
+async def _host(args):
+    from .hub import Hub
+    from .platforms import get_backend
+
+    state = config.load("hub.json")
+    code = args.code or state.get("code") or generate_code()
+    derive_master(code)  # validate early
+    hub = Hub(code, port=args.port, ui_port=args.ui_port, ui_bind=args.ui_bind,
+              backend=get_backend(args.backend) if args.backend else None)
+    await hub.start()
+    print(f"""
+  OmniPointer hub is running
+  Group ID : {code}
+  Layout UI: {hub.ui_url}
+  Join from other devices:  omnipointer join {code}
+  Return pointer to this machine: Ctrl+Alt+Shift+Q   |   Stop: Ctrl+C
+""", flush=True)
+    if not args.no_browser:
+        webbrowser.open(hub.ui_url)
+    try:
+        await asyncio.Event().wait()
+    finally:
+        await hub.stop()
+
+
+async def _join(args):
+    from .client import Client
+    from .platforms import get_backend
+
+    saved = config.load("client.json")
+    code = args.code or saved.get("code")
+    if not code:
+        sys.exit("Give the Group ID shown by the hub:  omnipointer join ABCDE-FGHJK")
+    derive_master(code)
+    saved["code"] = code
+    if args.host:
+        saved["host"] = args.host
+    config.save("client.json", saved)
+    client = Client(code, host=args.host or saved.get("host"), port=args.port,
+                    backend=get_backend(args.backend) if args.backend else None,
+                    want_controller=args.controller)
+    print(f"Joining group {code} ... (Ctrl+C to stop)", flush=True)
+    try:
+        await client.run()
+    finally:
+        client.stop()
+
+
+def _info(_args):
+    from .platforms import get_backend
+
+    dev_id, name = config.device_identity()
+    b = get_backend()
+    print(f"OmniPointer {__version__}")
+    print(f"Device : {name} ({dev_id})  platform={b.platform}  capture={b.capture_kind}")
+    for i, m in enumerate(b.monitors()):
+        print(f"Display {i}: origin=({m[0]},{m[1]}) size={m[2]}x{m[3]}{'  (primary)' if i == 0 else ''}")
+    print(f"Config : {config.config_dir()}")
+
+
+def _interactive() -> list[str]:
+    """Double-click friendly menu used when no arguments are given."""
+    saved = config.load("client.json").get("code")
+    print(f"OmniPointer {__version__} - share one mouse & keyboard over Wi-Fi\n")
+    print("  1) Host  - make THIS machine the hub (shows a Group ID + layout page)")
+    print("  2) Join  - connect this machine to an existing group" + (f" (saved: {saved})" if saved else ""))
+    print("  3) Join and use THIS machine's mouse & keyboard as the controller\n")
+    choice = input("Choose 1, 2 or 3 [1]: ").strip() or "1"
+    if choice == "1":
+        return ["host"]
+    code = input(f"Group ID{f' [{saved}]' if saved else ''}: ").strip() or saved or ""
+    args = ["join", code]
+    host = input("Hub IP (blank = auto-discover): ").strip()
+    if host:
+        args += ["--host", host]
+    if choice == "3":
+        args.append("--controller")
+    return args
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["--omp-overlay"]:
+        from .overlay import _main
+        return _main(argv[1] if len(argv) > 1 else "OmniPointer", float(argv[2]) if len(argv) > 2 else 2.5)
+    if not argv and sys.stdin and sys.stdin.isatty():
+        try:
+            argv = _interactive()
+        except (EOFError, KeyboardInterrupt):
+            return
+    try:
+        _run(argv)
+    except SystemExit as e:
+        if getattr(sys, "frozen", False) and e.code not in (0, None):
+            input("\nPress Enter to close...")
+        raise
+
+
+def _run(argv):
+    p = argparse.ArgumentParser(prog="omnipointer", description="Share one mouse & keyboard across devices over Wi-Fi.")
+    p.add_argument("-v", "--verbose", action="store_true")
+    p.add_argument("--name", help="display name for this device")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    h = sub.add_parser("host", help="run the hub (server) on this machine and open the layout UI")
+    h.add_argument("--code", help="use a specific Group ID (default: saved or newly generated)")
+    h.add_argument("--port", type=int, default=47811)
+    h.add_argument("--ui-port", type=int, default=47812)
+    h.add_argument("--ui-bind", default="127.0.0.1", help="address for the layout UI (default: localhost only)")
+    h.add_argument("--no-browser", action="store_true")
+    h.add_argument("--backend", choices=["windows", "macos", "linux", "fake"])
+
+    j = sub.add_parser("join", help="join a hub's group with its Group ID")
+    j.add_argument("code", nargs="?", help="Group ID shown by the hub (saved for next time)")
+    j.add_argument("--host", help="hub IP address (skip LAN discovery)")
+    j.add_argument("--port", type=int, default=47811)
+    j.add_argument("--controller", action="store_true", help="make this device's mouse & keyboard the shared ones")
+    j.add_argument("--backend", choices=["windows", "macos", "linux", "fake"])
+
+    sub.add_parser("info", help="show this device's id and displays")
+    sub.add_parser("new-code", help="print a fresh random Group ID")
+
+    args = p.parse_args(argv)
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
+                        format="%(asctime)s %(levelname)-7s %(name)s: %(message)s", datefmt="%H:%M:%S")
+    _set_name(args.name)
+    if args.cmd == "info":
+        return _info(args)
+    if args.cmd == "new-code":
+        print(generate_code())
+        return
+    if getattr(args, "code", None):
+        args.code = _format_code(args.code)
+    try:
+        asyncio.run(_host(args) if args.cmd == "host" else _join(args))
+    except KeyboardInterrupt:
+        print("\nStopped.")
+
+
+if __name__ == "__main__":
+    main()

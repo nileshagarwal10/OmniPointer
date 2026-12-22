@@ -1,0 +1,113 @@
+package com.omnipointer.app
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Bundle
+import android.provider.Settings
+import android.text.InputType
+import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+
+class MainActivity : Activity() {
+    private lateinit var status: TextView
+    private lateinit var a11y: TextView
+    private val listener: (String, Boolean) -> Unit = { text, ok -> render(text, ok) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad)
+            setBackgroundColor(Color.parseColor("#0D1117"))
+        }
+        fun label(text: String, size: Float = 14f, bold: Boolean = false, color: String = "#8B949E") =
+            TextView(this).apply {
+                this.text = text; textSize = size; setTextColor(Color.parseColor(color))
+                if (bold) typeface = Typeface.DEFAULT_BOLD
+                setPadding(0, pad / 3, 0, pad / 6)
+            }
+        fun field(hint: String, value: String, caps: Boolean = false) = EditText(this).apply {
+            this.hint = hint; setText(value); setSingleLine()
+            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+            inputType = if (caps) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+                else InputType.TYPE_CLASS_TEXT
+        }
+
+        root.addView(label("OmniPointer", 26f, true, "#E6EDF3"))
+        root.addView(label("Share one mouse & keyboard across your computers, phone and TV."))
+        root.addView(label("Group ID (shown by the hub)", bold = true, color = "#E6EDF3"))
+        val code = field("ABCDE-FGHJK", Prefs.code(this), caps = true)
+        root.addView(code)
+        root.addView(label("Hub IP (optional – leave empty to auto-discover)", bold = true, color = "#E6EDF3"))
+        val host = field("192.168.1.20", Prefs.host(this))
+        root.addView(host)
+        root.addView(label("This device's name", bold = true, color = "#E6EDF3"))
+        val name = field("Pixel", Prefs.name(this))
+        root.addView(name)
+
+        root.addView(Button(this).apply {
+            text = "Connect"
+            setOnClickListener {
+                Prefs.save(this@MainActivity, code.text.toString().trim(), host.text.toString().trim(),
+                    name.text.toString().trim().ifEmpty { android.os.Build.MODEL })
+                OmniHub.connect(this@MainActivity)
+            }
+        })
+        status = label(OmniHub.status, 15f, true, "#D29922")
+        root.addView(status)
+
+        a11y = label("")
+        root.addView(a11y)
+        root.addView(Button(this).apply {
+            text = "Enable cursor & input (Accessibility)"
+            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        })
+        if (!packageManager.hasSystemFeature("android.software.leanback")) {
+            root.addView(Button(this).apply {
+                text = "Use this phone as trackpad & keyboard"
+                setOnClickListener { startActivity(Intent(this@MainActivity, TrackpadActivity::class.java)) }
+            })
+        }
+        root.addView(label(
+            "How it works\n" +
+                "1. On a Windows/Mac run:  omnipointer host  — it shows a Group ID and opens the layout page.\n" +
+                "2. Enter the Group ID here and tap Connect (same Wi-Fi).\n" +
+                "3. Enable the OmniPointer accessibility service so the shared mouse can tap, scroll and type here.\n" +
+                "4. Drag this screen next to your computer's screen in the layout page, then move the mouse across.\n\n" +
+                "Mouse: left click = tap, hold = long-press, drag = swipe, wheel = scroll, right click = Back, middle = Home.\n" +
+                "Keys: type into text fields, arrows move focus (TV), Esc = Back, media/volume keys work."
+        ))
+        setContentView(ScrollView(this).apply { addView(root, MATCH_PARENT, WRAP_CONTENT) })
+        root.gravity = Gravity.START
+        OmniHub.connectIfConfigured(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        OmniHub.listeners.add(listener)
+        render(OmniHub.status, OmniHub.connected)
+    }
+
+    override fun onPause() {
+        OmniHub.listeners.remove(listener)
+        super.onPause()
+    }
+
+    private fun render(text: String, ok: Boolean) {
+        status.text = text
+        status.setTextColor(Color.parseColor(if (ok) "#3FB950" else "#D29922"))
+        val on = OmniHub.service != null
+        a11y.text = if (on) "Accessibility service: ON — cursor and input enabled."
+            else "Accessibility service: OFF — this screen can't receive the shared mouse yet."
+        a11y.setTextColor(Color.parseColor(if (on) "#3FB950" else "#F85149"))
+    }
+}

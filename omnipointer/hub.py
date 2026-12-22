@@ -1,0 +1,263 @@
+"""The hub: accepts devices, owns the layout, routes the controller's input."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import secrets
+
+from . import config
+from .agent import Agent
+from .crypto import AuthError, derive_master, group_tag, server_handshake
+from .discovery import DISCOVERY_PORT, start_responder
+from .layout import CAPTURE_DESKTOP, CAPTURE_NONE, CAPTURE_TRACKPAD, Device, Placement, Router
+from .platforms import get_backend
+
+log = logging.getLogger("omnipointer.hub")
+
+HUB_PORT = 47811
+UI_PORT = 47812
+STATE_FILE = "hub.json"
+_CAPTURES = {CAPTURE_DESKTOP, CAPTURE_TRACKPAD, CAPTURE_NONE}
+
+
+def _sanitize_monitors(mons):
+    out = []
+    for m in (mons or [])[:16]:
+        try:
+            x, y, w, h = (int(v) for v in m[:4])
+        except (TypeError, ValueError):
+            continue
+        if 0 < w <= 100_000 and 0 < h <= 100_000:
+            out.append((x, y, w, h))
+    return out or [(0, 0, 1920, 1080)]
+
+
+class Hub:
+    def __init__(self, code: str, name: str | None = None, port: int = HUB_PORT,
+                 ui_port: int = UI_PORT, ui_bind: str = "127.0.0.1", backend=None,
+                 discovery: bool = True, discovery_port: int = DISCOVERY_PORT,
+                 state_file: str = STATE_FILE, web_ui: bool = True):
+        self.code = code
+        self.port = port
+        self.ui_port = ui_port
+        self.ui_bind = ui_bind
+        self.backend = backend
+        self.discovery = discovery
+        self.discovery_port = discovery_port
+        self.state_file = state_file
+        self.web_ui = web_ui
+        self.ui_token = secrets.token_urlsafe(16)
+        self.local_id, default_name = config.device_identity()
+        self.name = name or default_name
+        self.clients = {}
+        self.preferred_controller = None
+        self.loop = None
+        self.router = None
+        self.agent = None
+        self.server = None
+        self.ui = None
+        self._udp = None
+        self._tasks = []
+
+    # ----------------------------------------------------------- lifecycle
+    async def start(self):
+        self.loop = asyncio.get_running_loop()
+        self.master = await self.loop.run_in_executor(None, derive_master, self.code)
+        self.backend = self.backend or get_backend()
+        self.router = Router(self._send, home_id=self.local_id)
+        self._load_state()
+        self.agent = Agent(self.backend, self.loop, lambda m: self.router.handle(self.local_id, m),
+                           identify=self._identify_local)
+        local = Device(self.local_id, self.name, self.backend.platform, self.backend.capture_kind,
+                       _sanitize_monitors(self.backend.monitors()))
+        self.router.add_device(local)
+        if local.capture == CAPTURE_DESKTOP:
+            self.router.set_controller(self.local_id)
+        self.server = await asyncio.start_server(self._on_conn, "0.0.0.0", self.port)
+        if self.discovery:
+            try:
+                self._udp = await start_responder(group_tag(self.master),
+                                                  {"port": self.port, "name": self.name},
+                                                  self.discovery_port)
+            except OSError as e:
+                log.warning("LAN discovery disabled (%s); devices can still join with --host", e)
+        if self.web_ui:
+            from .webui import WebUI
+            self.ui = WebUI(self, self.ui_bind, self.ui_port)
+            self.ui.start()
+        self._tasks.append(asyncio.create_task(self._watch_monitors()))
+        self._save_state()
+
+    @property
+    def ui_url(self) -> str:
+        host = "127.0.0.1" if self.ui_bind in ("0.0.0.0", "") else self.ui_bind
+        return f"http://{host}:{self.ui_port}/?t={self.ui_token}"
+
+    async def stop(self):
+        for t in self._tasks:
+            t.cancel()
+        if self.agent:
+            self.agent.shutdown()
+        for ch in list(self.clients.values()):
+            ch.close()
+        if self.server:
+            self.server.close()
+        if self._udp:
+            self._udp.close()
+        if self.ui:
+            self.ui.stop()
+        if self.router:
+            self._save_state()
+
+    async def _watch_monitors(self):
+        while True:
+            await asyncio.sleep(5)
+            try:
+                mons = _sanitize_monitors(await self.loop.run_in_executor(None, self.backend.monitors))
+                dev = self.router.devices.get(self.local_id)
+                if dev and dev.monitors != mons:
+                    self.router.update_monitors(self.local_id, mons)
+            except Exception:
+                log.exception("monitor refresh")
+
+    # ----------------------------------------------------------- transport
+    def _send(self, dev_id, msg):
+        if dev_id == self.local_id:
+            self.agent.handle(msg)
+            return
+        ch = self.clients.get(dev_id)
+        if ch:
+            ch.send(msg)
+
+    async def _on_conn(self, reader, writer):
+        peer = writer.get_extra_info("peername")
+        try:
+            ch = await asyncio.wait_for(server_handshake(reader, writer, self.master), 5)
+            hello = await asyncio.wait_for(ch.recv(), 5)
+            if hello.get("t") != "hello" or not hello.get("id"):
+                raise AuthError("expected hello")
+        except (AuthError, asyncio.IncompleteReadError, asyncio.TimeoutError, ConnectionError, ValueError) as e:
+            log.warning("rejected connection from %s: %s", peer, e)
+            writer.close()
+            return
+        capture = hello.get("capture") if hello.get("capture") in _CAPTURES else CAPTURE_NONE
+        dev = Device(str(hello["id"])[:64], str(hello.get("name") or "device")[:64],
+                     str(hello.get("platform") or "unknown")[:32], capture,
+                     _sanitize_monitors(hello.get("monitors")))
+        if dev.id == self.local_id:
+            log.warning("rejected %s: same device id as hub", peer)
+            ch.close()
+            return
+        old = self.clients.pop(dev.id, None)
+        if old:
+            old.close()
+            self.router.remove_device(dev.id)
+        self.clients[dev.id] = ch
+        self.router.add_device(dev)
+        ch.send({"t": "welcome", "hub": self.local_id, "name": self.name})
+        if self.preferred_controller == dev.id and dev.capture != CAPTURE_NONE:
+            self._try_set_controller(dev.id)
+        self._save_state()
+        log.info("%s (%s) joined from %s", dev.name, dev.platform, peer[0] if peer else "?")
+        try:
+            while True:
+                msg = await asyncio.wait_for(ch.recv(), 20)
+                t = msg.get("t")
+                if t == "ping":
+                    ch.send({"t": "pong"})
+                elif t == "monitors":
+                    self.router.update_monitors(dev.id, _sanitize_monitors(msg.get("monitors")))
+                elif t == "request_controller":
+                    self._try_set_controller(dev.id, remember=True)
+                elif t == "release_controller":
+                    if self.router.controller == dev.id:
+                        self.preferred_controller = None
+                        self._try_set_controller(self.local_id)
+                        self._save_state()
+                else:
+                    self.router.handle(dev.id, msg)
+        except (asyncio.IncompleteReadError, asyncio.TimeoutError, ConnectionError, AuthError, ValueError) as e:
+            log.info("%s disconnected (%s)", dev.name, type(e).__name__)
+        finally:
+            if self.clients.get(dev.id) is ch:
+                del self.clients[dev.id]
+                self.router.remove_device(dev.id)
+            ch.close()
+
+    def _try_set_controller(self, dev_id, remember=False):
+        try:
+            self.router.set_controller(dev_id)
+            if remember:
+                self.preferred_controller = dev_id
+                self._save_state()
+        except ValueError as e:
+            log.warning("cannot use %s as controller: %s", dev_id, e)
+
+    def _identify_local(self, label):
+        from . import overlay
+        overlay.show(label)
+
+    # ---------------------------------------------------------- UI actions
+    def ui_state(self):
+        st = self.router.state()
+        st.update({"code": self.code, "hub": self.local_id, "hub_name": self.name,
+                   "port": self.port, "preferred_controller": self.preferred_controller})
+        return st
+
+    def ui_set_layout(self, items):
+        for it in items:
+            if it.get("id") in self.router.devices:
+                self.router.set_placement(it["id"], float(it["x"]), float(it["y"]), it.get("scale"))
+        self._save_state()
+
+    def ui_set_controller(self, dev_id):
+        self.router.set_controller(dev_id)
+        self.preferred_controller = None if dev_id == self.local_id else dev_id
+        self._save_state()
+
+    def ui_settings(self, dev_id, values):
+        s = self.router.settings.setdefault(dev_id, {})
+        if values.get("modifier_map") in ("auto", "swap", "none"):
+            s["modifier_map"] = values["modifier_map"]
+        if isinstance(values.get("label"), str):
+            s["label"] = values["label"][:40]
+        self._save_state()
+
+    def ui_identify(self, dev_id=None):
+        for did, dev in self.router.devices.items():
+            if dev.online and (dev_id is None or did == dev_id):
+                label = self.router.settings.get(did, {}).get("label") or dev.name
+                self._send(did, {"t": "identify", "label": label})
+
+    def ui_forget(self, dev_id):
+        dev = self.router.devices.get(dev_id)
+        if dev and not dev.online:
+            del self.router.devices[dev_id]
+            self.router.placements.pop(dev_id, None)
+            self.router.settings.pop(dev_id, None)
+            self._save_state()
+
+    # ------------------------------------------------------------- persist
+    def _load_state(self):
+        data = config.load(self.state_file)
+        for dev_id, d in data.get("devices", {}).items():
+            self.router.devices[dev_id] = Device(dev_id, d.get("name", "device"), d.get("platform", "unknown"),
+                                                 d.get("capture", CAPTURE_NONE),
+                                                 _sanitize_monitors(d.get("monitors")), online=False)
+        for dev_id, p in data.get("placements", {}).items():
+            self.router.placements[dev_id] = Placement(p["x"], p["y"], p.get("scale", 1.0))
+        self.router.settings.update(data.get("settings", {}))
+        self.preferred_controller = data.get("preferred_controller")
+
+    def _save_state(self):
+        r = self.router
+        data = config.load(self.state_file)
+        data.update({
+            "code": self.code,
+            "devices": {i: {"name": d.name, "platform": d.platform, "capture": d.capture,
+                            "monitors": [list(m) for m in d.monitors]} for i, d in r.devices.items()},
+            "placements": {i: {"x": p.x, "y": p.y, "scale": p.scale} for i, p in r.placements.items()},
+            "settings": r.settings,
+            "preferred_controller": self.preferred_controller,
+        })
+        config.save(self.state_file, data)
