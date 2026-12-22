@@ -35,6 +35,7 @@ GRANTS = ("android.permission.WRITE_SECURE_SETTINGS",   # the app switches its s
           "android.permission.READ_EXTERNAL_STORAGE",    # Android 9 (Fire OS 7) saves received files only with
           "android.permission.WRITE_EXTERNAL_STORAGE")   # both of these; newer Android ignores them
 TOOLS_URL = "https://dl.google.com/android/repository/platform-tools-latest-{os}.zip"
+USB_WAIT = 8   # seconds to look for a phone on USB
 _NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0   # CREATE_NO_WINDOW: no console flashing up
 
 
@@ -232,9 +233,15 @@ class ToolAdb:
     async def usb(cls, req: Request, report) -> "ToolAdb":
         cmd = await cls.tool(report)
         report("connect", "running", "")
-        _, out = await cls.run(cmd, "devices")
-        found = [ln.split("\t") for ln in out.splitlines() if re.search(r"\t(device|unauthorized)$", ln)]
-        found = [s for s in found if ":" not in s[0] and "._adb" not in s[0]]   # USB only
+        loop = asyncio.get_running_loop()
+        end = loop.time() + USB_WAIT
+        while True:
+            _, out = await cls.run(cmd, "devices")
+            found = [ln.split("\t") for ln in out.splitlines() if re.search(r"\t(device|unauthorized)$", ln)]
+            found = [s for s in found if ":" not in s[0] and "._adb" not in s[0]]   # USB only
+            if found or loop.time() >= end:
+                break
+            await asyncio.sleep(1)   # an adb server that has just started takes a moment to list the phone
         if len(found) != 1:
             raise SetupError("No phone found on USB. Connect one phone with its cable and switch on USB debugging "
                              "(Settings → Developer options). On Windows, the phone maker's USB driver may be needed."
@@ -321,8 +328,10 @@ async def join(dev, code: str, host: str, name: str = "", tv: bool = False):
         extras += f" --es name {sh_quote(name)}"
     if tv:
         extras += " --ez enable_keys true"   # the full keyboard: the hub uses the key allowed above
-    out = await dev.shell(f"am start -n {PKG}/.SetupActivity {extras}")
-    if re.search(r"Error|Exception", out):
+    # Android brings back the task an earlier `am start` made instead of opening the activity again, because the
+    # two intents differ only in their extras; clearing that task makes every call reach the app.
+    out = await dev.shell(f"am start --activity-clear-task -n {PKG}/.SetupActivity {extras}")
+    if re.search(r"Error|Exception|Activity not started", out):
         raise SetupError(f"The app didn't open: {_last_line(out)}")
 
 

@@ -33,7 +33,9 @@ FAKE_ADB = textwrap.dedent(r'''
     elif args[0] == "connect":
         out = f"connected to {args[1]}" if st["paired"] else f"failed to connect to '{args[1]}': Connection refused"
     elif args[0] == "devices":
-        out = "List of devices attached\nR5CT12345\tunauthorized\n10.0.0.9:5555\tdevice"
+        st["listings"] += 1   # a server that has just started lists the USB phone after a moment
+        usb = "R5CT12345\tunauthorized\n" if st["listings"] > st["usb_after"] else ""
+        out = "List of devices attached\n" + usb + "10.0.0.9:5555\tdevice"
     elif args[2:3] == ["get-state"]:
         st["polls"] += 1
         out = "device" if st["polls"] > st["unauthorized_polls"] else "error: device unauthorized"
@@ -82,7 +84,7 @@ class GoogleAdbTests(unittest.IsolatedAsyncioTestCase):
         self.dir = Path(tempfile.mkdtemp(prefix="omp-fake-adb-"))
         self.addCleanup(shutil.rmtree, self.dir, True)
         (self.dir / "adb.py").write_text(FAKE_ADB, encoding="utf-8")
-        self.state(paired=False, polls=0, unauthorized_polls=0, log=[], services="null")
+        self.state(paired=False, polls=0, unauthorized_polls=0, listings=0, usb_after=0, log=[], services="null")
         p = mock.patch.object(A.ToolAdb, "find", staticmethod(lambda: [sys.executable, str(self.dir / "adb.py")]))
         p.start()
         self.addCleanup(p.stop)
@@ -111,8 +113,8 @@ class GoogleAdbTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(["-s", "10.0.0.9:41234", "install", "-r", "-d", str(Path(__file__))], log)
         self.assertEqual(self.state()["services"], A.SERVICE)
         self.assertFalse(tv)
-        self.assertEqual(log[-1][3], "am start -n com.omnipointer.app/.SetupActivity --es code 'K7QX2-MZP9A' "
-                                     "--es host '10.0.0.5' --es name 'Pixel'")
+        self.assertEqual(log[-1][3], "am start --activity-clear-task -n com.omnipointer.app/.SetupActivity "
+                                     "--es code 'K7QX2-MZP9A' --es host '10.0.0.5' --es name 'Pixel'")
         self.assertEqual(self.steps[:3], [("tools", "skipped"), ("connect", "running"), ("connect", "done")])
         self.assertIn(("allow", "skipped"), self.steps)   # pairing already made the phone trust this computer
 
@@ -124,10 +126,15 @@ class GoogleAdbTests(unittest.IsolatedAsyncioTestCase):
             await A.connect(A.Request("wireless", "10.0.0.9:41234", "10.0.0.9:37099", "12345"), self.report, "pc")
 
     async def test_a_usb_phone_is_used_once_it_allows_this_computer(self):
-        self.state(unauthorized_polls=1)
+        self.state(unauthorized_polls=1, usb_after=2)
         dev = await A.connect(A.Request("usb"), self.report, "OmniPointer@pc")
         self.assertEqual(dev.serial, "R5CT12345")   # the Wi-Fi device in the list isn't the USB phone
         self.assertEqual(self.steps[-2:], [("allow", "running"), ("allow", "done")])
+
+    async def test_no_usb_phone_is_explained(self):
+        self.state(usb_after=1000)
+        with mock.patch.object(A, "USB_WAIT", 0.5), self.assertRaisesRegex(A.SetupError, "No phone found on USB"):
+            await A.connect(A.Request("usb"), self.report, "OmniPointer@pc")
 
 
 class AddDeviceTests(unittest.TestCase):

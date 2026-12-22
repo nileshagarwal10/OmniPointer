@@ -71,6 +71,8 @@ class FakeAdbd:
         self.installs = []        # APKs received
         self.install_answers = []   # what the package manager says, first install first ("Success" after)
         self.settings = {"enabled_accessibility_services": "com.example/.Reader"}
+        self.delivered = []       # `am start` commands that reached the app
+        self._setup_task = False  # a task started at SetupActivity exists
 
     def run(self, cmd: str) -> str:
         self.commands.append(cmd)
@@ -84,6 +86,13 @@ class FakeAdbd:
             self.settings[m.group(1)] = m.group(2)
             return ""
         if cmd.startswith("am start"):
+            # Like Android: an intent that matches the task an earlier one started (extras don't count) only
+            # brings that task back, unless the task is cleared.
+            if self._setup_task and "--activity-clear-task" not in cmd:
+                return ("Starting: Intent { cmp=com.omnipointer.app/.SetupActivity (has extras) }\n"
+                        "Warning: Activity not started, its current task has been brought to the front\n")
+            self._setup_task = True
+            self.delivered.append(cmd)
             return "Starting: Intent { cmp=com.omnipointer.app/.SetupActivity (has extras) }\n"
         if cmd == "pm uninstall com.omnipointer.app":
             return "Success\n"
@@ -234,8 +243,20 @@ class DeviceSetupTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(tv.settings["enabled_accessibility_services"], "com.example/.Reader:" + A.SERVICE)
         self.assertEqual(tv.settings["accessibility_enabled"], "1")
         self.assertTrue(is_tv)
-        self.assertEqual(tv.commands[-1], "am start -n com.omnipointer.app/.SetupActivity --es code 'K7QX2-MZP9A' "
-                                          "--es host '' --es name 'Living room'\\''s TV' --ez enable_keys true")
+        self.assertEqual(tv.commands[-1], "am start --activity-clear-task -n com.omnipointer.app/.SetupActivity "
+                                          "--es code 'K7QX2-MZP9A' --es host '' --es name 'Living room'\\''s TV' "
+                                          "--ez enable_keys true")
+
+    async def test_the_address_given_after_the_wifi_search_reaches_the_app(self):
+        tv = await FakeAdbd().start()
+        try:
+            dev = await A.connect(A.Request("network", f"127.0.0.1:{tv.port}"), lambda *a: None, "OmniPointer@pc")
+            await A.join(dev, "K7QX2-MZP9A", "", "", True)          # first: find the hub on the Wi-Fi
+            await A.join(dev, "K7QX2-MZP9A", "10.0.0.5", "", True)  # it didn't: here's this computer's address
+            await dev.close()
+        finally:
+            await tv.stop()
+        self.assertEqual([re.search(r"--es host '([^']*)'", c).group(1) for c in tv.delivered], ["", "10.0.0.5"])
 
     async def test_a_tv_nobody_allows_is_explained(self):
         tv = await FakeAdbd(approve=False).start()

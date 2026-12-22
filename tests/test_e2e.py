@@ -242,7 +242,22 @@ class DisconnectTests(unittest.IsolatedAsyncioTestCase):
 
 
 class SlowLookupTests(unittest.IsolatedAsyncioTestCase):
-    """A Mac can take many seconds to look up its own host name (it goes through mDNS)."""
+    """A Mac can take many seconds to look up its own host name or address (it goes through mDNS)."""
+
+    async def test_the_layout_page_starts_without_looking_up_names(self):
+        def lookup(*args):
+            raise AssertionError("looked up a name")
+
+        hub = Hub(generate_code(), name="pc", port=free_port(), ui_port=free_port(), backend=FakeBackend(),
+                  discovery=False, state_file="hub-lookup.json")
+        with mock.patch("socket.getfqdn", lookup), mock.patch("socket.gethostbyaddr", lookup):
+            await hub.start()
+        try:
+            url = f"http://127.0.0.1:{hub.ui_port}/"
+            page = await asyncio.to_thread(lambda: urllib.request.urlopen(url, timeout=5).read())
+            self.assertIn(b"Arrange screens", page)
+        finally:
+            await hub.stop()
 
     async def test_looking_for_the_hub_keeps_to_its_time_limit(self):
         from omnipointer import discovery

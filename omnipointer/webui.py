@@ -6,6 +6,7 @@ import hmac
 import json
 import logging
 import mimetypes
+import socketserver
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -17,6 +18,16 @@ log = logging.getLogger("omnipointer.ui")
 
 WEB_DIR = Path(__file__).with_name("web")
 _STATIC = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css"}
+
+
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def server_bind(self):
+        # HTTPServer looks up its address's name here (socket.getfqdn), which can take half a minute on a Mac;
+        # nothing uses that name.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 class WebUI:
@@ -177,8 +188,7 @@ class WebUI:
                     return self._json(400, {"error": "the upload didn't finish"})
                 self._json(200, {"ok": True})
 
-        self.httpd = ThreadingHTTPServer((self.bind, self.port), Handler)
-        self.httpd.daemon_threads = True
+        self.httpd = _Server((self.bind, self.port), Handler)
         self.thread = threading.Thread(target=self.httpd.serve_forever, name="omp-ui", daemon=True)
         self.thread.start()
 
