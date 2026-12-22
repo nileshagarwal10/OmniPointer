@@ -47,6 +47,8 @@ if (-not $SkipExe) {
 if (-not $SkipAndroid) {
     Push-Location android
     try {
+        # OneDrive sync can lock incremental Kotlin outputs; always build from a clean app\build
+        Remove-Item -Recurse -Force app\build -ErrorAction SilentlyContinue
         & .\gradlew.bat assembleDebug --no-daemon -q
         if ($LASTEXITCODE) { throw "gradle build failed" }
     } finally { Pop-Location }
