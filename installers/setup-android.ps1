@@ -115,9 +115,10 @@
         Write-Host "OmniPointer is installed and its accessibility service is ON." -ForegroundColor Green
         Write-Host "  On the device: enter the Group ID, press Connect, then drag its screen into place in the layout page."
         if ($isTv) {
-            Write-Host "  Full keyboard: the TV now asks 'Allow USB debugging?' for OmniPointer itself." -ForegroundColor Cyan
-            Write-Host "  Tick 'Always allow from this computer' and choose OK. Then arrows, Enter (OK), Esc (Back),"
-            Write-Host "  Menu and typing work in every app, and keep working after the TV restarts."
+            Write-Host "  Full keyboard: the TV now asks 'Allow USB debugging?'. Tick 'Always allow from this computer'" -ForegroundColor Cyan
+            Write-Host "  and choose OK. Then arrows, Enter (OK), Esc (Back), Menu and typing work in every app."
+            Write-Host "  Newer Fire OS doesn't let apps on the TV use its ADB: then connect the TV to your hub first and"
+            Write-Host "  select 'Enable all keyboard keys' in the app again. The hub does it over Wi-Fi."
         }
     } else {
         Write-Host "Installed, but the accessibility service couldn't be switched on (got: $check)." -ForegroundColor Yellow

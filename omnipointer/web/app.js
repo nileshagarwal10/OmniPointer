@@ -287,7 +287,7 @@
     const typing = box.contains(ae) && (ae.tagName === "SELECT" || (ae.tagName === "INPUT" && ae.type !== "range"));
     if (typing || pendingScale.size) return;
     const sig = JSON.stringify([state.controller, state.active, state.devices.map((d) =>
-      [d.id, d.name, d.online, d.capture, d.monitors, d.scale, d.settings, d.number, d.accepting, d.status])]);
+      [d.id, d.name, d.online, d.capture, d.monitors, d.scale, d.settings, d.number, d.accepting, d.status, d.keys])]);
     if (sig === cardsSig) return;
     cardsSig = sig;
     box.replaceChildren();
@@ -390,7 +390,32 @@
       hint.className = "hint";
       hint.textContent = "Smaller = pointer moves faster on this screen";
 
-      card.append(title, meta, keyline, row1, row2, row3, hint);
+      const rows = [title, meta, keyline, row1];
+      if (d.platform === "firetv" && d.online) {
+        // Fire OS blocks the TV's own ADB, so the hub sends every key through it over Wi-Fi.
+        const k = d.keys || { state: "off", text: "" };
+        const tv = document.createElement("div");
+        tv.className = "row";
+        const txt = document.createElement("span");
+        txt.className = "hint";
+        txt.textContent = {
+          ready: "Keyboard: every key works",
+          connecting: "Keyboard: connecting to the TV's ADB debugging…",
+          asking: "Keyboard: on the TV, tick \"Always allow\" and choose OK",
+          failed: `Keyboard: ${k.text}`,
+        }[k.state] || "Arrows, OK or Back not working on the TV?";
+        tv.append(txt);
+        if (!["ready", "connecting", "asking"].includes(k.state)) {
+          const en = document.createElement("button");
+          en.textContent = "Enable all keys";
+          en.title = "Arrows, OK, Back and typing everywhere on the TV, through its ADB debugging. " +
+            "The TV asks \"Allow USB debugging?\" once.";
+          en.onclick = () => api("/api/keys", { id: d.id }).then(setState).catch(showErr);
+          tv.append(en);
+        }
+        rows.push(tv);
+      }
+      card.append(...rows, row2, row3, hint);
       box.appendChild(card);
     }
   }

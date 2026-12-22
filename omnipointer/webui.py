@@ -108,6 +108,8 @@ class WebUI:
                         call(hub.ui_forget, body.get("id"))
                     elif path == "/api/disconnect":
                         call(hub.ui_disconnect, body.get("id"))
+                    elif path == "/api/keys":
+                        call(hub.ui_keys, body.get("id"))
                     else:
                         return self._json(404, {"error": "not found"})
                 except ValueError as e:

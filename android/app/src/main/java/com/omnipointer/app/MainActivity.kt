@@ -179,7 +179,8 @@ class MainActivity : Activity() {
         val label = keys ?: return
         val s = KeyInjector.state
         label.text = when (s) {
-            KeyInjector.State.READY -> "Keyboard: all keys work (arrows, Enter = OK, Esc = Back, typing everywhere)."
+            KeyInjector.State.READY -> "Keyboard: all keys work (arrows, Enter = OK, Esc = Back, typing everywhere)." +
+                if (KeyInjector.viaHub) " Fire OS blocks this on the TV itself, so your hub sends them over Wi-Fi." else ""
             KeyInjector.State.STARTING -> "Keyboard: starting…"
             KeyInjector.State.ASKING -> "Keyboard: ${KeyInjector.detail}"
             KeyInjector.State.FAILED -> "Keyboard: basic (text boxes only). ${KeyInjector.detail}"

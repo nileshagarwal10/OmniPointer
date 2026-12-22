@@ -79,6 +79,12 @@ class AdbKey(private val private: PrivateKey, val public: RSAPublicKey) {
 }
 
 /**
+ * adbd closed the connection before answering. Fire OS 7.6.6.9+ and 8.1.0.3+ do that to every ADB
+ * connection that comes from the TV itself; another machine on the network (the hub) is still accepted.
+ */
+class AdbRefused : IOException("this TV doesn't accept ADB connections from its own apps")
+
+/**
  * A minimal client for adbd over TCP (the device's own "ADB debugging" on 127.0.0.1:5555): enough to
  * start one shell command and talk to it through its stdin/stdout. Uses only java.* APIs.
  */
@@ -154,28 +160,36 @@ class AdbLink private constructor(private val sock: Socket) : Closeable {
 
     private fun handshake(key: AdbKey, name: String, approvalMs: Int, onPrompt: () -> Unit) {
         sock.soTimeout = 10_000
-        send(CNXN, VERSION, MAX_DATA, "host::\u0000".toByteArray())
-        var signed = false
-        while (true) {
-            val m = receive()
-            when {
-                m.cmd == CNXN -> {
-                    maxData = m.arg1.coerceIn(256, MAX_DATA)
-                    sock.soTimeout = 0
-                    thread(name = "omp-adb", isDaemon = true) { readLoop() }
-                    return
+        var answered = false
+        try {
+            send(CNXN, VERSION, MAX_DATA, "host::\u0000".toByteArray())
+            var signed = false
+            while (true) {
+                val m = receive()
+                answered = true
+                when {
+                    m.cmd == CNXN -> {
+                        maxData = m.arg1.coerceIn(256, MAX_DATA)
+                        sock.soTimeout = 0
+                        thread(name = "omp-adb", isDaemon = true) { readLoop() }
+                        return
+                    }
+                    m.cmd == AUTH && m.arg0 == AUTH_TOKEN && !signed -> {
+                        signed = true
+                        send(AUTH, AUTH_SIGNATURE, 0, key.sign(m.data))
+                    }
+                    m.cmd == AUTH && m.arg0 == AUTH_TOKEN -> {
+                        send(AUTH, AUTH_RSAPUBLICKEY, 0, key.adbPublicKey(name))
+                        onPrompt()
+                        sock.soTimeout = approvalMs
+                    }
+                    else -> throw IOException("unexpected ADB reply")
                 }
-                m.cmd == AUTH && m.arg0 == AUTH_TOKEN && !signed -> {
-                    signed = true
-                    send(AUTH, AUTH_SIGNATURE, 0, key.sign(m.data))
-                }
-                m.cmd == AUTH && m.arg0 == AUTH_TOKEN -> {
-                    send(AUTH, AUTH_RSAPUBLICKEY, 0, key.adbPublicKey(name))
-                    onPrompt()
-                    sock.soTimeout = approvalMs
-                }
-                else -> throw IOException("unexpected ADB reply")
             }
+        } catch (e: IOException) {
+            // "Connection reset" / "Broken pipe" before adbd said anything: it turned us away
+            if (!answered && e !is java.net.SocketTimeoutException) throw AdbRefused()
+            throw e
         }
     }
 

@@ -193,6 +193,7 @@ class Connection(private val ctx: Context, private val code: String, private val
                 channel = null
                 try { socket?.close() } catch (_: Exception) {}
                 OmniHub.deliver(JSONObject().put("t", "leave"))
+                if (OmniHub.isCurrent(this)) KeyInjector.hubLost()
             }
             if (!running) break
             Thread.sleep(delay)
@@ -234,6 +235,7 @@ class Connection(private val ctx: Context, private val code: String, private val
             when (msg.optString("t")) {
                 "pong" -> {}
                 "bye" -> return kicked()
+                "keys" -> KeyInjector.fromHub(msg.optString("state"), msg.optString("text"))
                 else -> OmniHub.deliver(msg)
             }
         }

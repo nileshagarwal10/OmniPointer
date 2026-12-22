@@ -13,6 +13,7 @@ from .crypto import AuthError, derive_master, group_tag, server_handshake
 from .discovery import DISCOVERY_PORT, start_responder
 from .layout import CAPTURE_DESKTOP, CAPTURE_NONE, CAPTURE_TRACKPAD, Device, Placement, Router
 from .platforms import get_backend
+from .tvinput import ADB_PORT, TvInput
 
 log = logging.getLogger("omnipointer.hub")
 
@@ -54,7 +55,7 @@ class Hub:
     def __init__(self, code: str, name: str | None = None, port: int = HUB_PORT,
                  ui_port: int = UI_PORT, ui_bind: str = "127.0.0.1", backend=None,
                  discovery: bool = True, discovery_port: int = DISCOVERY_PORT,
-                 state_file: str = STATE_FILE, web_ui: bool = True):
+                 state_file: str = STATE_FILE, web_ui: bool = True, adb_port: int = ADB_PORT):
         self.code = code
         self.port = port
         self.ui_port = ui_port
@@ -86,6 +87,9 @@ class Hub:
         self._snaps_until = 0.0
         self._snap_warned = False
         self.kicked = set()       # disconnected from the UI: only a manual reconnect lets them back
+        self.adb_port = adb_port
+        self.peers = {}           # dev_id -> IP address it joined from
+        self.tv_inputs = {}       # dev_id -> TvInput: every key on a TV, through its ADB debugging
 
     # ----------------------------------------------------------- lifecycle
     async def start(self):
@@ -130,6 +134,8 @@ class Hub:
         for timer in self._pos_timers.values():
             timer.cancel()
         self._pos_timers.clear()
+        for tvi in self.tv_inputs.values():
+            tvi.stop()
         if self.agent:
             self.agent.shutdown()
         for ch in list(self.clients.values()):
@@ -219,6 +225,9 @@ class Hub:
         ch = self.clients.get(dev_id)
         if not ch:
             return
+        tvi = self.tv_inputs.get(dev_id)
+        if tvi and tvi.handle(msg):
+            return
         if msg.get("t") == "pos":
             self._throttle_pos(dev_id, ch, msg)
             return
@@ -281,6 +290,8 @@ class Hub:
             self.router.remove_device(dev.id)
         self.clients[dev.id] = ch
         self._last_seen[dev.id] = self.loop.time()
+        if peer:
+            self.peers[dev.id] = peer[0]
         self.router.add_device(dev, scale_hint=_scale_hint(hello.get("scale")))
         self.router.set_accepting(dev.id, hello.get("accepting", True) is not False,
                                   str(hello.get("reason") or "")[:80])
@@ -291,6 +302,16 @@ class Hub:
         p = self.router.placements[dev.id]
         log.info("%s (%s) joined from %s; displays %s, placed at (%.0f, %.0f) size x%.2f",
                  dev.name, dev.platform, peer[0] if peer else "?", dev.monitors, p.x, p.y, p.scale)
+        tvi = self.tv_inputs.get(dev.id)
+        if tvi and tvi.host != self.peers.get(dev.id):
+            tvi.stop()   # the TV has a new address
+            del self.tv_inputs[dev.id]
+            tvi = None
+        if tvi:
+            ch.send({"t": "keys", "state": tvi.state, "text": tvi.text})
+        if (dev.platform == "firetv" and dev.id in self.peers
+                and self.router.settings.get(dev.id, {}).get("tv_keys")):
+            self._tv_input(dev.id).start(may_ask=False)   # allowed on the TV before: reconnect by itself
         try:
             while True:
                 msg = await asyncio.wait_for(ch.recv(), CLIENT_TIMEOUT)
@@ -312,6 +333,9 @@ class Hub:
                         self.preferred_controller = None
                         self._try_set_controller(self.local_id)
                         self._save_state()
+                elif t == "keys":
+                    if msg.get("on") and dev.platform == "firetv" and dev.id in self.peers:
+                        self._tv_input(dev.id).start(may_ask=True)   # the user pressed the button on the TV
                 else:
                     self.router.handle(dev.id, msg)
         except (asyncio.IncompleteReadError, asyncio.TimeoutError, ConnectionError, AuthError, ValueError) as e:
@@ -324,6 +348,9 @@ class Hub:
                 timer = self._pos_timers.pop(dev.id, None)
                 if timer:
                     timer.cancel()
+                tvi = self.tv_inputs.pop(dev.id, None)
+                if tvi:
+                    tvi.stop()
                 self.router.remove_device(dev.id)
             ch.close()
 
@@ -340,6 +367,33 @@ class Hub:
         from . import overlay
         overlay.show(label)
 
+    # --------------------------------------------------------- TV keyboard
+    def _tv_input(self, dev_id) -> TvInput:
+        tvi = self.tv_inputs.get(dev_id)
+        if tvi is None:
+            tvi = TvInput(self.peers[dev_id], self.adb_port, name=f"OmniPointer@{self.name}",
+                          on_state=lambda state, text: self._on_tv_keys(dev_id, state, text),
+                          on_shot=lambda data: self._store_snapshot(dev_id, 0, 1, "image/jpeg", data))
+            self.tv_inputs[dev_id] = tvi
+        return tvi
+
+    def _on_tv_keys(self, dev_id, state, text):
+        ch = self.clients.get(dev_id)
+        if ch:
+            ch.send({"t": "keys", "state": state, "text": text})
+        dev = self.router.devices.get(dev_id)
+        name = dev.name if dev else dev_id
+        if state == "ready":
+            log.info("%s: every keyboard key works (sent through its ADB debugging)", name)
+            s = self.router.settings.setdefault(dev_id, {})
+            if not s.get("tv_keys"):
+                s["tv_keys"] = True   # from now on the hub reconnects by itself, also after restarts
+                self._save_state()
+        elif state == "asking":
+            log.info("%s: waiting for OK on its \"Allow USB debugging?\" prompt", name)
+        elif state == "failed":
+            log.warning("%s: every keyboard key isn't available: %s", name, text)
+
     # ---------------------------------------------------------- UI actions
     def ui_state(self, want_snaps=False):
         if want_snaps:
@@ -347,6 +401,9 @@ class Hub:
         st = self.router.state()
         for d in st["devices"]:
             d["snaps"] = self.snaps.get(d["id"], {}).get("seqs", [])
+            tvi = self.tv_inputs.get(d["id"])
+            if tvi:
+                d["keys"] = {"state": tvi.state, "text": tvi.text}
         st.update({"code": self.code, "hub": self.local_id, "hub_name": self.name,
                    "port": self.port, "preferred_controller": self.preferred_controller})
         return st
@@ -366,6 +423,12 @@ class Hub:
         self.kicked.add(dev_id)
         ch.send({"t": "bye", "reason": BYE_REASON})
         ch.close()
+
+    def ui_keys(self, dev_id):
+        dev = self.router.devices.get(dev_id)
+        if not dev or dev.platform != "firetv" or dev_id not in self.clients or dev_id not in self.peers:
+            raise ValueError("only a connected Fire TV can get every keyboard key this way")
+        self._tv_input(dev_id).start(may_ask=True)
 
     def ui_set_layout(self, items):
         for it in items:
