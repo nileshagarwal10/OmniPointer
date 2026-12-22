@@ -204,6 +204,40 @@ class RouterTests(unittest.TestCase):
         r.handle("pc", {"t": "edge", "side": "right", "x": 1919, "y": 10})
         self.assertEqual(r.active, "mac")
 
+    def test_screen_set_back_inside_its_outline_still_reaches_the_device_beyond(self):
+        # A real layout: the laptop's 4K screen starts 500 px below the top of the laptop's outline,
+        # and the Fire TV (at size x2) sits on that outline, which is how the layout page snaps it.
+        rec = Recorder()
+        r = Router(rec, home_id="pc")
+        r.add_device(Device("pc", "Laptop", "windows", CAPTURE_DESKTOP, [
+            (0, 0, 2560, 1440), (-6400, 882, 2560, 1440), (0, 1440, 2560, 1440), (-3840, 500, 3840, 2160)]))
+        r.add_device(Device("tv", "Fire TV", "firetv", CAPTURE_NONE, [(0, 0, 1920, 1080)]))
+        r.set_placement("pc", 3901, -695)
+        r.set_placement("tv", 6499, -2855, scale=2)
+        r.set_controller("pc")
+        r.handle("pc", {"t": "edge", "side": "top", "x": -2000, "y": 500})
+        self.assertEqual(r.active, "tv")
+        self.assertEqual(rec.to("tv", "pos")[-1], {"t": "pos", "x": 901, "y": 1079})
+        self.assertEqual({s[1] for s in r.links()}, {-695, -195})   # no line between the laptop's own screens
+        r.handle("pc", {"t": "move", "dx": 0, "dy": 80})   # and back down onto the same screen
+        self.assertEqual(r.active, "pc")
+        self.assertEqual(rec.to("pc", "grab")[-1], {"t": "grab", "on": False, "warp": [-2000, 500]})
+
+    def test_small_twitch_after_crossing_does_not_bounce_back(self):
+        r, rec = make()
+        r.handle("pc", {"t": "edge", "side": "right", "x": 1919, "y": 500})
+        r.handle("pc", {"t": "move", "dx": -12, "dy": 3})
+        self.assertEqual(r.active, "mac")
+        self.assertEqual(rec.to("mac", "pos")[-1], {"t": "pos", "x": 0, "y": 503})
+        r.handle("pc", {"t": "move", "dx": -25, "dy": 0})   # keeps pushing: now it goes back
+        self.assertEqual(r.active, "pc")
+
+    def test_links_show_where_screens_connect(self):
+        r, _ = make()
+        self.assertEqual(r.links(), [[1920, 0, 1920, 900]])
+        r.set_placement("mac", 1920 + 500, 0)
+        self.assertEqual(r.links(), [])
+
     def test_switch_controller_to_trackpad_device(self):
         r, rec = make()
         r.add_device(Device("phone", "Phone", "android", CAPTURE_TRACKPAD, [(0, 0, 1080, 2400)]))

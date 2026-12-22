@@ -65,11 +65,13 @@ def _clamp_into(r, x, y):
 
 
 _DIRS = {"left": (-1, 0), "right": (1, 0), "top": (0, -1), "bottom": (0, 1)}
+_OPPOSITE = {"left": "right", "right": "left", "top": "bottom", "bottom": "top"}
 _BUTTONS = {"left", "right", "middle", "x1", "x2"}
 
 
 class Router:
     EDGE_REACH = 64  # global px gap tolerated between neighbouring screens
+    EDGE_PUSH = 32   # global px the pointer must be pushed past a remote screen's edge to leave it
 
     def __init__(self, send, home_id: str | None = None):
         self._send = send
@@ -81,6 +83,7 @@ class Router:
         self.active: str | None = None
         self.gx = 0.0
         self.gy = 0.0
+        self._push = 0.0
         self._keys: set[str] = set()
         self._buttons: set[str] = set()
 
@@ -180,42 +183,85 @@ class Router:
                     return dev_id, r
         return None
 
-    def _neighbour_across(self, src, side, gx, gy, exclude):
-        """Best screen of another device touching `side` of rect `src`.
+    def _outline_gap(self, dev_id, rect, side) -> float:
+        """Empty space between a screen's `side` and the outline of its device in the layout.
+
+        It ends at another screen of the same device lying beyond that side.
+        """
+        p = self.placements[dev_id]
+        _, _, w, h = self.devices[dev_id].bbox
+        x, y, rw, rh = rect
+        gap = {"left": x - p.x, "top": y - p.y,
+               "right": p.x + w * p.scale - (x + rw), "bottom": p.y + h * p.scale - (y + rh)}[side]
+        for ox, oy, ow, oh in self.global_monitors(dev_id):
+            if side in ("left", "right"):
+                if min(y + rh, oy + oh) - max(y, oy) < 1:
+                    continue
+                d = x - (ox + ow) if side == "left" else ox - (x + rw)
+            else:
+                if min(x + rw, ox + ow) - max(x, ox) < 1:
+                    continue
+                d = y - (oy + oh) if side == "top" else oy - (y + rh)
+            if d > -1:   # that screen lies beyond this side (itself and overlapping screens don't)
+                gap = min(gap, d)
+        return max(0.0, gap)
+
+    def _facing(self, src_dev, src, side, need_accepting=True):
+        """Screens of other devices across `side` of screen `src` (which belongs to `src_dev`).
+
+        Yields (dev_id, rect, gap, effective_gap, lo, hi), where [lo, hi) is the stretch of that side
+        they share. The layout page snaps devices together by their outlines, so empty space inside
+        either device's outline (e.g. a monitor that sits lower than its neighbour) isn't a gap.
+        """
+        sx, sy, sw, sh = src
+        own = self._outline_gap(src_dev, src, side)
+        for dev_id, dev in self.devices.items():
+            if dev_id == src_dev or not dev.online or (need_accepting and not dev.accepting):
+                continue
+            for r in self.global_monitors(dev_id):
+                rx, ry, rw, rh = r
+                if side in ("left", "right"):
+                    gap = rx - (sx + sw) if side == "right" else sx - (rx + rw)
+                    lo, hi = max(sy, ry), min(sy + sh, ry + rh)
+                else:
+                    gap = ry - (sy + sh) if side == "bottom" else sy - (ry + rh)
+                    lo, hi = max(sx, rx), min(sx + sw, rx + rw)
+                if hi - lo < 1 or gap < -self.EDGE_REACH:
+                    continue
+                eff = max(0.0, gap - own - self._outline_gap(dev_id, r, _OPPOSITE[side])) if gap > 0 else -gap
+                if eff <= self.EDGE_REACH:
+                    yield dev_id, r, gap, eff, lo, hi
+
+    def _neighbour_across(self, src_dev, src, side, gx, gy):
+        """Best screen of another device across `side` of screen `src`.
 
         Screens that touch anywhere along that side are always reachable: the pointer enters
         at the point nearest to where it left, so differently sized screens have no dead zones.
         Returns (dev_id, x, y) of the entry point, or None.
         """
-        sx, sy, sw, sh = src
+        along = gy if side in ("left", "right") else gx
         best = None
-        for dev_id, dev in self.devices.items():
-            if dev_id == exclude or not dev.online or not dev.accepting:
-                continue
-            for rx, ry, rw, rh in self.global_monitors(dev_id):
-                if side in ("left", "right"):
-                    gap = rx - (sx + sw) if side == "right" else sx - (rx + rw)
-                    lo, hi = max(sy, ry), min(sy + sh, ry + rh)
-                    along = gy
-                else:
-                    gap = ry - (sy + sh) if side == "bottom" else sy - (ry + rh)
-                    lo, hi = max(sx, rx), min(sx + sw, rx + rw)
-                    along = gx
-                if hi - lo < 1 or not -self.EDGE_REACH <= gap <= self.EDGE_REACH:
-                    continue
-                pos = min(max(along, lo), hi - 1)
-                cost = abs(pos - along) + abs(gap)
-                if best is None or cost < best[0]:
-                    if side == "right":
-                        entry = (rx, pos)
-                    elif side == "left":
-                        entry = (rx + rw - 1, pos)
-                    elif side == "bottom":
-                        entry = (pos, ry)
-                    else:
-                        entry = (pos, ry + rh - 1)
-                    best = (cost, dev_id, entry)
+        for dev_id, (rx, ry, rw, rh), gap, eff, lo, hi in self._facing(src_dev, src, side):
+            pos = min(max(along, lo), hi - 1)
+            cost = (abs(pos - along) + eff, gap)   # equal cost: the nearer screen wins
+            if best is None or cost < best[0]:
+                entry = {"right": (rx, pos), "left": (rx + rw - 1, pos),
+                         "bottom": (pos, ry), "top": (pos, ry + rh - 1)}[side]
+                best = (cost, dev_id, entry)
         return (best[1], *best[2]) if best else None
+
+    def links(self):
+        """Screen edges the pointer can cross between devices, as [x1, y1, x2, y2] for the layout page."""
+        segs = set()
+        for dev_id, dev in self.devices.items():
+            if not dev.online:
+                continue
+            for r in self.global_monitors(dev_id):
+                for side in _DIRS:
+                    for _, q, _, _, lo, hi in self._facing(dev_id, r, side, need_accepting=False):
+                        segs.add(_segment(r, side, lo, hi))
+                        segs.add(_segment(q, _OPPOSITE[side], lo, hi))
+        return [list(s) for s in sorted(segs)]
 
     def _primary_center(self, dev_id: str):
         r = self.global_monitors(dev_id)[0]
@@ -284,26 +330,31 @@ class Router:
             return
         gx, gy = self.to_global(self.controller, x, y)
         src = self._monitor_at(self.controller, gx, gy)
-        hit = self._neighbour_across(src, side, gx, gy, exclude=self.controller)
+        hit = self._neighbour_across(self.controller, src, side, gx, gy)
         if hit:
             self._switch(*hit, why=f"{side} edge at {int(x)},{int(y)}")
 
     def _on_move(self, dx, dy):
         if self.local_mode or self.active is None:
             return
+        cur = self._monitor_at(self.active, self.gx, self.gy)
         nx, ny = self.gx + dx, self.gy + dy
-        hit = self.device_at(nx, ny)
-        if hit:
-            if hit[0] != self.active:
-                self._switch(hit[0], nx, ny, why="moved across")
-                return
+        if any(_contains(r, nx, ny) for r in self.global_monitors(self.active)):
+            self._push = 0.0
         else:
-            cur = self._monitor_at(self.active, self.gx, self.gy)
-            for side in _exit_sides(cur, nx, ny):
-                across = self._neighbour_across(cur, side, nx, ny, exclude=self.active)
-                if across:
-                    self._switch(*across, why=f"{side} edge")
+            # Leaving takes a small push past the edge, so a twitch right after crossing (or a
+            # pointer resting on the border) doesn't send it straight back.
+            self._push += _beyond(cur, nx, ny)
+            if self._push >= self.EDGE_PUSH:
+                hit = self.device_at(nx, ny)
+                if hit:
+                    self._switch(hit[0], nx, ny, why="moved across")
                     return
+                for side in _exit_sides(cur, nx, ny):
+                    across = self._neighbour_across(self.active, cur, side, nx, ny)
+                    if across:
+                        self._switch(*across, why=f"{side} edge")
+                        return
             nx, ny = _clamp_into(cur, nx, ny)
         if (nx, ny) != (self.gx, self.gy):
             self.gx, self.gy = nx, ny
@@ -361,6 +412,7 @@ class Router:
         old = self.active
         r = self._monitor_at(target, gx, gy)
         gx, gy = _clamp_into(r, gx, gy)
+        self._push = 0.0
         desktop_ctl = self._ctl_is_desktop()
         if old and old != target:
             if not (old == self.controller and desktop_ctl):
@@ -428,7 +480,23 @@ class Router:
                       "settings": self.settings.get(dev_id, {})})
             out.append(d)
         return {"devices": out, "controller": self.controller, "active": self.active,
-                "cursor": [self.gx, self.gy], "home": self.home_id, "local_mode": self.local_mode}
+                "cursor": [self.gx, self.gy], "home": self.home_id, "local_mode": self.local_mode,
+                "links": self.links()}
+
+
+def _beyond(r, x, y) -> float:
+    """How far (x, y) lies outside rect r."""
+    return max(r[0] - x, x - (r[0] + r[2]), r[1] - y, y - (r[1] + r[3]), 0.0)
+
+
+def _segment(r, side, lo, hi):
+    """The [lo, hi) stretch of rect r's `side` as rounded (x1, y1, x2, y2)."""
+    x, y, w, h = r
+    if side in ("left", "right"):
+        ex = x if side == "left" else x + w
+        return round(ex), round(lo), round(ex), round(hi)
+    ey = y if side == "top" else y + h
+    return round(lo), round(ey), round(hi), round(ey)
 
 
 def _exit_sides(r, x, y):

@@ -21,8 +21,12 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var a11y: TextView
     private lateinit var setupHelp: TextView
+    private lateinit var disconnect: Button
+    private var keys: TextView? = null
+    private var keysButton: Button? = null
     private val tv by lazy { packageManager.hasSystemFeature("android.software.leanback") }
     private val listener: (String, Boolean) -> Unit = { text, ok -> render(text, ok) }
+    private val keysListener: () -> Unit = { renderKeys() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,19 +61,39 @@ class MainActivity : Activity() {
         val name = field("Pixel", Prefs.name(this))
         root.addView(name)
 
-        root.addView(Button(this).apply {
+        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        buttons.addView(Button(this).apply {
             text = "Connect"
             setOnClickListener {
                 Prefs.save(this@MainActivity, code.text.toString().trim(), host.text.toString().trim(),
                     name.text.toString().trim().ifEmpty { android.os.Build.MODEL })
                 OmniHub.connect(this@MainActivity)
+                render(OmniHub.status, OmniHub.connected)
             }
         })
+        disconnect = Button(this).apply {
+            text = "Disconnect"
+            setOnClickListener {
+                OmniHub.disconnect(this@MainActivity)
+                render(OmniHub.status, OmniHub.connected)
+            }
+        }
+        buttons.addView(disconnect)
+        root.addView(buttons)
         status = label(OmniHub.status, 15f, true, "#D29922")
         root.addView(status)
 
         a11y = label("")
         root.addView(a11y)
+        if (tv) {
+            keys = label("")
+            root.addView(keys)
+            keysButton = Button(this).apply {
+                text = "Enable all keyboard keys"
+                setOnClickListener { KeyInjector.start(this@MainActivity, asked = true) }
+            }
+            root.addView(keysButton)
+        }
         if (!tv) {
             root.addView(Button(this).apply {
                 text = "Enable cursor & input (Accessibility)"
@@ -102,16 +126,29 @@ class MainActivity : Activity() {
                 "3. Enable the OmniPointer accessibility service so the shared mouse can tap, scroll and type here.\n" +
                 "4. Drag this screen next to your computer's screen in the layout page, then move the mouse across.\n\n" +
                 "Mouse: left click = tap, hold = long-press, drag = swipe, wheel = scroll, right click = Back, middle = Home.\n" +
-                "Keys: type into text fields, arrows move focus (TV), Esc = Back, media/volume keys work."
+                "Keys: type into text fields, arrows move focus (TV), Esc = Back, media/volume keys work.\n" +
+                "TV: after \"Enable all keyboard keys\", every key works like a USB keyboard (arrows, Enter = OK, Esc = Back, Menu)."
         ))
         setContentView(ScrollView(this).apply { addView(root, MATCH_PARENT, WRAP_CONTENT) })
         root.gravity = Gravity.START
         OmniHub.connectIfConfigured(this)
+        handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    /** setup-android.ps1 opens the app with enable_keys=true while the user is at the TV. */
+    private fun handleIntent(intent: Intent?) {
+        if (tv && intent?.getBooleanExtra("enable_keys", false) == true) KeyInjector.start(this, asked = true)
     }
 
     override fun onResume() {
         super.onResume()
         OmniHub.listeners.add(listener)
+        KeyInjector.listeners.add(keysListener)
         if (OmniHub.service == null && A11y.ensureEnabled(this)) {
             // switched on via the ADB-granted permission; the system binds the service in a moment
             setupHelp.postDelayed({ render(OmniHub.status, OmniHub.connected) }, 1500)
@@ -121,18 +158,36 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         OmniHub.listeners.remove(listener)
+        KeyInjector.listeners.remove(keysListener)
         super.onPause()
     }
 
     private fun render(text: String, ok: Boolean) {
         status.text = text
         status.setTextColor(Color.parseColor(if (ok) "#3FB950" else "#D29922"))
+        disconnect.isEnabled = OmniHub.active
         val on = OmniHub.service != null
         a11y.text = if (on) "Accessibility service: ON — cursor and input enabled."
             else "Accessibility service: OFF — this screen can't receive the shared mouse yet."
         a11y.setTextColor(Color.parseColor(if (on) "#3FB950" else "#F85149"))
         setupHelp.visibility = if (on) View.GONE else View.VISIBLE
         if (!on) setupHelp.text = setupText()
+        renderKeys()
+    }
+
+    private fun renderKeys() {
+        val label = keys ?: return
+        val s = KeyInjector.state
+        label.text = when (s) {
+            KeyInjector.State.READY -> "Keyboard: all keys work (arrows, Enter = OK, Esc = Back, typing everywhere)."
+            KeyInjector.State.STARTING -> "Keyboard: starting…"
+            KeyInjector.State.ASKING -> "Keyboard: ${KeyInjector.detail}"
+            KeyInjector.State.FAILED -> "Keyboard: basic (text boxes only). ${KeyInjector.detail}"
+            KeyInjector.State.OFF -> "Keyboard: basic (text boxes only). Select \"Enable all keyboard keys\", then " +
+                "choose OK when the TV asks \"Allow USB debugging?\" (tick \"Always allow\")."
+        }
+        label.setTextColor(Color.parseColor(if (s == KeyInjector.State.READY) "#3FB950" else "#D29922"))
+        keysButton?.visibility = if (s == KeyInjector.State.READY) View.GONE else View.VISIBLE
     }
 
     private fun setupText(): String {

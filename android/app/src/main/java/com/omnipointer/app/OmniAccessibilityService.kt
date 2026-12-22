@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -18,7 +20,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Base64
 import android.util.Log
+import android.view.Display
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -28,6 +32,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.Toast
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import kotlin.concurrent.thread
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -74,6 +80,7 @@ class OmniAccessibilityService : AccessibilityService() {
         else registerReceiver(screenReceiver, filter)
         OmniHub.connectIfConfigured(this)
         OmniHub.reportStatus(this)
+        if (packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) KeyInjector.start(this, asked = false)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
@@ -111,7 +118,50 @@ class OmniAccessibilityService : AccessibilityService() {
             "wheel" -> onWheel(msg.optDouble("dx", 0.0).toFloat(), msg.optDouble("dy", 0.0).toFloat())
             "key" -> onKey(msg.optString("k"), msg.optBoolean("down"))
             "identify" -> Toast.makeText(this, msg.optString("label", "OmniPointer"), Toast.LENGTH_LONG).show()
+            "snap" -> snapshot(msg.optInt("w", 320).coerceIn(16, 640))
         }
+    }
+
+    // ---------------------------------------------------------------- preview
+    private var lastShot = 0L
+
+    /** A small picture of this screen for the hub's layout page. */
+    private fun snapshot(maxW: Int) {
+        if (Build.VERSION.SDK_INT < 30) {
+            KeyInjector.screenshot(maxW)   // older Fire OS: the TV input helper can take one
+            return
+        }
+        val now = SystemClock.uptimeMillis()
+        if (now - lastShot < 2000) return
+        lastShot = now
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, shotCallback(maxW))
+        } catch (e: Exception) {
+            Log.w("OmniPointer", "screen preview unavailable", e)
+        }
+    }
+
+    @android.annotation.TargetApi(30)
+    private fun shotCallback(maxW: Int) = object : TakeScreenshotCallback {
+        override fun onSuccess(shot: ScreenshotResult) {
+            thread(name = "omp-shot") {
+                try {
+                    val hw = Bitmap.wrapHardwareBuffer(shot.hardwareBuffer, shot.colorSpace)
+                    shot.hardwareBuffer.close()
+                    val bmp = hw?.copy(Bitmap.Config.ARGB_8888, false) ?: return@thread
+                    hw.recycle()
+                    val w = min(maxW, bmp.width)
+                    val small = Bitmap.createScaledBitmap(bmp, w, max(1, bmp.height * w / bmp.width), true)
+                    val jpg = ByteArrayOutputStream()
+                    small.compress(Bitmap.CompressFormat.JPEG, 70, jpg)
+                    OmniHub.sendSnapshot(Base64.encodeToString(jpg.toByteArray(), Base64.NO_WRAP), "image/jpeg")
+                } catch (e: Exception) {
+                    Log.w("OmniPointer", "screen preview failed", e)
+                }
+            }
+        }
+
+        override fun onFailure(errorCode: Int) {}
     }
 
     // ------------------------------------------------------------------ cursor
@@ -187,6 +237,12 @@ class OmniAccessibilityService : AccessibilityService() {
 
     private fun placeCursor() {
         val cv = cursor ?: return
+        val root = overlay ?: return
+        // Near the right or bottom edge the arrow is mirrored around its tip so it stays on screen.
+        cv.pivotX = cv.tipX
+        cv.pivotY = cv.tipY
+        cv.scaleX = if (root.width > 0 && x - origin[0] + cv.width - cv.tipX > root.width) -1f else 1f
+        cv.scaleY = if (root.height > 0 && y - origin[1] + cv.height - cv.tipY > root.height) -1f else 1f
         cv.translationX = x - origin[0] - cv.tipX
         cv.translationY = y - origin[1] - cv.tipY
     }
@@ -230,6 +286,7 @@ class OmniAccessibilityService : AccessibilityService() {
     }
 
     private fun onWheel(dx: Float, dy: Float) {
+        if (KeyInjector.wheel(x, y, dy, dx)) return   // a real mouse wheel (TV input helper)
         wheelAcc += dy; hWheelAcc += dx
         if (wheelPending) return
         wheelPending = true
@@ -251,9 +308,12 @@ class OmniAccessibilityService : AccessibilityService() {
     private fun ctrl() = "ctrl_l" in held || "ctrl_r" in held || "cmd_l" in held || "cmd_r" in held
 
     private fun onKey(k: String, down: Boolean) {
-        if (!down) { held.remove(k); return }
-        held.add(k)
-        if (k == "caps_lock") { caps = !caps; return }
+        if (down) held.add(k) else held.remove(k)
+        if (down && k == "caps_lock") caps = !caps
+        // TV input helper: real key events, so arrows, OK, Back and typing work in every app.
+        val code = Keys.KEYCODES[k]
+        if (code != null && KeyInjector.key(down, code, Keys.metaState(held, caps))) return
+        if (!down || k == "caps_lock") return
         Keys.MEDIA_CODES[k]?.let { media(it); return }
         when (k) {
             "vol_up" -> return volume(AudioManager.ADJUST_RAISE)

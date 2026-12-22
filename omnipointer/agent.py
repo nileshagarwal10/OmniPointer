@@ -1,9 +1,11 @@
 """Device-side message handling shared by the hub's own device and every joined device."""
 from __future__ import annotations
 
+import base64
 import logging
 
 from . import overlay
+from . import snapshot as snap
 
 log = logging.getLogger("omnipointer.agent")
 
@@ -15,6 +17,9 @@ class Agent:
         self.emit = emit          # emit(msg): deliver a captured event to the router
         self.identify = identify
         self.capturing = False
+        self._snapping = False
+        self._snap_warned = False
+        self._closed = False
 
     def handle(self, msg: dict) -> None:
         t = msg.get("t")
@@ -36,8 +41,37 @@ class Agent:
                 self._set_capture(bool(msg.get("on")))
             elif t == "identify":
                 self.identify(msg.get("label", "OmniPointer"))
+            elif t == "snap":
+                self._snapshot(int(msg.get("w") or snap.WIDTH))
         except Exception:
             log.exception("failed to handle %s", t)
+
+    def _snapshot(self, max_w):
+        """Capture screen previews off the event loop and send one message per screen."""
+        if self._snapping:
+            return
+        self._snapping = True
+        fut = self.loop.run_in_executor(None, self._capture, max(16, min(max_w, 640)))
+        fut.add_done_callback(self._snapshot_done)
+
+    def _capture(self, max_w):
+        try:
+            return self.backend.snapshot(max_w)
+        except Exception as e:
+            if not self._snap_warned:
+                self._snap_warned = True
+                log.warning("screen previews aren't available on this device: %r", e)
+            return []
+
+    def _snapshot_done(self, fut):
+        self._snapping = False
+        if self._closed or fut.cancelled() or fut.exception():
+            return
+        images = fut.result()
+        for i, data in enumerate(images):
+            if len(data) <= snap.MAX_BYTES:
+                self.emit({"t": "snapshot", "i": i, "n": len(images), "type": "image/png",
+                           "image": base64.b64encode(data).decode()})
 
     def _set_capture(self, on: bool):
         if on == self.capturing:
@@ -59,6 +93,7 @@ class Agent:
             self.emit(ev)
 
     def shutdown(self):
+        self._closed = True
         try:
             self._set_capture(False)
         finally:

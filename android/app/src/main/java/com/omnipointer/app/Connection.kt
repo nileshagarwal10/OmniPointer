@@ -37,6 +37,12 @@ object Prefs {
     }
     fun save(ctx: Context, code: String, host: String, name: String) =
         p(ctx).edit().putString("code", code).putString("host", host).putString("name", name).apply()
+    /** Disconnected on purpose (Disconnect button, or by the hub): don't reconnect by itself. */
+    fun paused(ctx: Context) = p(ctx).getBoolean("paused", false)
+    fun setPaused(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("paused", v).apply()
+    /** The TV allowed this app's ADB key once, so the full keyboard can start by itself. */
+    fun adbApproved(ctx: Context) = p(ctx).getBoolean("adbApproved", false)
+    fun setAdbApproved(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("adbApproved", v).apply()
 }
 
 /** Process-wide connection to the hub, shared by the UI, trackpad and accessibility service. */
@@ -47,19 +53,45 @@ object OmniHub {
     @Volatile var status: String = "Not connected"; private set
     @Volatile var connected = false; private set
     val listeners = CopyOnWriteArrayList<(String, Boolean) -> Unit>()
+    val active get() = connection != null
 
+    /** The user pressed Connect. */
     fun connect(ctx: Context) {
         val code = Prefs.code(ctx)
         if (Crypto.normalize(code).length < 6) return
-        connection?.stop()
-        connection = Connection(ctx.applicationContext, code, Prefs.host(ctx).ifBlank { null }).also { it.start() }
+        Prefs.setPaused(ctx, false)
+        start(ctx, code, manual = true)
     }
 
     fun connectIfConfigured(ctx: Context) {
-        if (connection == null) connect(ctx)
+        val code = Prefs.code(ctx)
+        if (connection != null || Crypto.normalize(code).length < 6) return
+        if (Prefs.paused(ctx)) setStatus("Disconnected. Press Connect to join again.", false)
+        else start(ctx, code, manual = false)
     }
 
+    private fun start(ctx: Context, code: String, manual: Boolean) {
+        connection?.stop()
+        val c = Connection(ctx.applicationContext, code, Prefs.host(ctx).ifBlank { null }, manual)
+        connection = c
+        c.start()
+    }
+
+    /** Leave the group until Connect is pressed again (Disconnect button, or the hub said bye). */
+    fun disconnect(ctx: Context, text: String = "Disconnected. Press Connect to join again.") {
+        Prefs.setPaused(ctx, true)
+        connection?.stop()
+        connection = null
+        setStatus(text, false)
+        deliver(JSONObject().put("t", "leave"))
+    }
+
+    internal fun isCurrent(c: Connection) = connection === c
+
     fun send(obj: JSONObject) = connection?.send(obj)
+
+    fun sendSnapshot(base64: String, type: String) =
+        send(JSONObject().put("t", "snapshot").put("i", 0).put("n", 1).put("type", type).put("image", base64))
 
     internal fun setStatus(text: String, ok: Boolean) {
         main.post {
@@ -114,7 +146,8 @@ object OmniHub {
     }
 }
 
-class Connection(private val ctx: Context, private val code: String, private val manualHost: String?) {
+class Connection(private val ctx: Context, private val code: String, private val manualHost: String?,
+                 @Volatile private var manual: Boolean) {
     @Volatile private var running = true
     @Volatile private var channel: Crypto.SecureChannel? = null
     @Volatile private var socket: Socket? = null
@@ -137,9 +170,9 @@ class Connection(private val ctx: Context, private val code: String, private val
     }
 
     private fun loop() {
-        OmniHub.setStatus("Preparing keys…", false)
+        status("Preparing keys…", false)
         val master = try { Crypto.master(code) } catch (e: Exception) {
-            OmniHub.setStatus("Invalid Group ID: ${e.message}", false); return
+            status("Invalid Group ID: ${e.message}", false); return
         }
         val tag = Crypto.groupTag(master)
         var delay = 1000L
@@ -147,7 +180,7 @@ class Connection(private val ctx: Context, private val code: String, private val
             try {
                 var target: Pair<String, Int>? = manualHost?.let { it to HUB_PORT }
                 if (target == null) {
-                    OmniHub.setStatus("Searching for the hub on this Wi-Fi…", false)
+                    status("Searching for the hub on this Wi-Fi…", false)
                     target = discover(tag)
                 }
                 if (target != null) {
@@ -155,7 +188,7 @@ class Connection(private val ctx: Context, private val code: String, private val
                     delay = 1000L
                 }
             } catch (e: Exception) {
-                OmniHub.setStatus("Disconnected: ${e.message ?: e.javaClass.simpleName}", false)
+                if (running) status("Disconnected: ${e.message ?: e.javaClass.simpleName}", false)
             } finally {
                 channel = null
                 try { socket?.close() } catch (_: Exception) {}
@@ -165,7 +198,12 @@ class Connection(private val ctx: Context, private val code: String, private val
             Thread.sleep(delay)
             delay = minOf(delay * 2, 10_000L)
         }
-        OmniHub.setStatus("Not connected", false)
+        status("Not connected", false)
+    }
+
+    /** Only the current connection may update what the app shows. */
+    private fun status(text: String, ok: Boolean) {
+        if (OmniHub.isCurrent(this)) OmniHub.setStatus(text, ok)
     }
 
     private fun session(host: String, port: Int, master: ByteArray) {
@@ -179,9 +217,10 @@ class Connection(private val ctx: Context, private val code: String, private val
         val welcome = try { ch.recv() } catch (e: java.io.EOFException) {
             throw IllegalStateException("hub refused us – check the Group ID")
         }
+        if (welcome.optString("t") == "bye") return kicked()
         if (welcome.optString("t") != "welcome") throw IllegalStateException("unexpected reply")
         channel = ch
-        OmniHub.setStatus("Connected to ${welcome.optString("name")} ($host)", true)
+        status("Connected to ${welcome.optString("name")} ($host)", true)
         thread(name = "omp-ping", isDaemon = true) {
             try {
                 while (channel === ch) {
@@ -192,9 +231,23 @@ class Connection(private val ctx: Context, private val code: String, private val
         }
         while (running) {
             val msg = ch.recv()
-            if (msg.optString("t") != "pong") OmniHub.deliver(msg)
+            when (msg.optString("t")) {
+                "pong" -> {}
+                "bye" -> return kicked()
+                else -> OmniHub.deliver(msg)
+            }
         }
     }
+
+    /** The hub disconnected this device from its layout page: stay out until Connect is pressed. */
+    private fun kicked() {
+        running = false
+        if (OmniHub.isCurrent(this)) {
+            main.post { OmniHub.disconnect(ctx, "Disconnected by the hub. Press Connect to join again.") }
+        }
+    }
+
+    private val main = Handler(Looper.getMainLooper())
 
     private fun hello(): JSONObject {
         val tv = ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
@@ -208,6 +261,8 @@ class Connection(private val ctx: Context, private val code: String, private val
             .put("capture", if (tv) "none" else "trackpad")
             .put("monitors", JSONArray().put(JSONArray(listOf(0, 0, w, h))))
             .put("accepting", accepting).put("reason", reason)
+            .put("manual", manual)
+        manual = false   // later attempts are automatic retries
         // Phones have dense screens: start them at their dp size so the pointer speed feels natural.
         if (!tv) msg.put("scale", 1.0 / ctx.resources.displayMetrics.density)
         return msg

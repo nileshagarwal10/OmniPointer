@@ -22,7 +22,7 @@
 
   <header class="hero">
     <div class="hero-text">
-      <span class="pill" id="version-pill">v0.2.1</span>
+      <span class="pill" id="version-pill">v0.2.2</span>
       <h1>One mouse. One keyboard.<br><span class="grad">Every screen you own.</span></h1>
       <p class="lead">Push the pointer past the edge of your PC and it lands on your MacBook, phone, or Fire TV, and the keyboard follows it. It works like Mouse Without Borders, across platforms, over your Wi-Fi.</p>
       <div class="cta">
@@ -74,6 +74,7 @@
         <p class="small"><b>Fire TV:</b> Fire TV has no Accessibility switch for other apps, so set it up once from a Windows PC on the same Wi-Fi. Turn on <i>Settings → My Fire TV → Developer options → ADB debugging</i>, then in PowerShell run:</p>
         <div class="cmd"><code id="adb-cmd">irm <span class="base"></span>/downloads/setup-android.ps1 | iex</code><button class="copy" data-copy="adb-cmd">Copy</button></div>
         <p class="small">Enter the TV's IP address when asked and choose <i>Allow</i> on the TV. The script installs the app and switches its service on, and the app turns it back on after restarts. The same script works for a phone connected by USB.</p>
+        <p class="small"><b>All keyboard keys on the TV:</b> the TV then asks <i>"Allow USB debugging?"</i> for OmniPointer itself. Tick <i>Always allow</i> and choose OK. After that, arrows, Enter (OK), Esc (Back), Menu and typing work in every app, and the wheel scrolls. If you skipped it, select <b>Enable all keyboard keys</b> in the app.</p>
         <details class="mini"><summary>"App blocked to protect your device"? (Play Protect)</summary>
           <p class="small">Android blocks apps that use Accessibility when you install them from a browser or file manager. Either:</p>
           <ol class="small">
@@ -122,10 +123,10 @@
     <h2>Features</h2>
     <div class="grid feat">
       <div class="card"><h3>🖱️ Borderless pointer</h3><p>The pointer flows between screens at whatever edges you arranged, including above and below, and across multi-monitor setups.</p></div>
-      <div class="card"><h3>🧩 2D drag-and-drop layout</h3><p>Arrange devices visually with snapping, size each screen (for HiDPI or speed), and see live where the pointer is.</p></div>
+      <div class="card"><h3>🧩 2D drag-and-drop layout</h3><p>Arrange devices visually with snapping, and see a live preview of every screen. Blue lines show exactly where the pointer crosses. Size each screen (for HiDPI or speed) and watch where the pointer is.</p></div>
       <div class="card"><h3>🔁 Any device can lead</h3><p>Any Windows, Mac or Linux machine can be the hub. Any desktop, or an Android phone used as a trackpad, can share its mouse and keyboard.</p></div>
       <div class="card"><h3>⌨️ Smart keyboard</h3><p>Ctrl ↔ ⌘ swap automatically between PC and Mac. Held keys are released when you switch screens, so nothing gets stuck.</p></div>
-      <div class="card"><h3>📺 Phones &amp; TVs</h3><p>On Android/Fire TV, clicks become taps, the wheel scrolls, right-click is Back, you can type into text fields, and the arrow keys move focus.</p></div>
+      <div class="card"><h3>📺 Phones &amp; TVs</h3><p>On Android/Fire TV, clicks become taps, the wheel scrolls, right-click is Back, and you can type into text fields. On a TV, <b>Enable all keyboard keys</b> makes every key work like a USB keyboard: arrows, OK, Back and Menu.</p></div>
       <div class="card"><h3>🔒 Private by design</h3><p>Everything stays on your LAN. Joining needs the Group ID, and every message is encrypted with AES-256-GCM. No cloud, no account.</p></div>
     </div>
   </section>
@@ -140,7 +141,7 @@
         <tr><td>🍎 macOS</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
         <tr><td>🐧 Linux (X11)</td><td class="y">✓</td><td class="n">—</td><td class="y">✓</td></tr>
         <tr><td>🤖 Android</td><td class="n">—</td><td class="y">✓ trackpad screen</td><td class="y">✓ taps, scroll, typing</td></tr>
-        <tr><td>📺 Fire TV / Android TV</td><td class="n">—</td><td class="n">—</td><td class="y">✓ taps, focus, media keys</td></tr>
+        <tr><td>📺 Fire TV / Android TV</td><td class="n">—</td><td class="n">—</td><td class="y">✓ taps, all keys, media keys</td></tr>
       </tbody>
     </table>
     </div>
@@ -149,6 +150,7 @@
   <section id="faq" class="section">
     <h2>FAQ &amp; troubleshooting</h2>
     <details><summary>Windows says "Bad Image … ucrtbase.dll" (0xc0e90002)</summary><p>That's the single-file <code>.exe</code> being blocked by your PC's Application Control policy, which is common on work laptops. Install with the PowerShell one-liner or the <b>.zip</b> in the Windows card instead. Both run the same app without unpacking into %TEMP%.</p></details>
+    <details><summary>Windows installer: "Access is denied" when it restarts OmniPointer</summary><p>On work PCs, Microsoft Defender may not let a script start a program it has just downloaded. The update itself is done. Start OmniPointer from the Start Menu or the Desktop shortcut, and choose <b>Host</b> on your hub; your Group ID and layout are kept. Since 0.2.2 the installer tells you this instead of showing a red error.</p></details>
     <details><summary>Fire TV: OmniPointer isn't listed in Settings → Accessibility</summary><p>That's expected. Fire OS only lists Amazon's own accessibility features, so other apps' services can only be switched on over ADB. Turn on <i>Settings → My Fire TV → Developer options → ADB debugging</i>. If Developer options is missing, go to <i>My Fire TV → About</i> and select the device name 7 times. Then, on a Windows PC on the same Wi-Fi, run <code>irm http://10.0.0.18/omnipointer/downloads/setup-android.ps1 | iex</code>, enter the TV's IP address (<i>My Fire TV → About → Network</i>), and choose <i>Allow</i> on the TV. The script installs the app and switches the service on, and OmniPointer turns it back on after restarts and updates.</p></details>
     <details><summary>The pointer jumps into a corner and sticks there (Windows)</summary><p>Fixed in 0.2.1. When the pointer crossed a screen edge while the mouse was moving, Windows could put the cursor back where it was, and every later movement was then measured from the wrong place. Update with the Windows install command. If anything still misbehaves, send the log file (see below).</p></details>
     <details><summary>Where are the logs?</summary><p><code>%USERPROFILE%\.omnipointer\logs\omnipointer.log</code> on Windows, and <code>~/.omnipointer/logs/omnipointer.log</code> on Mac and Linux. The log records every time the pointer moves between devices and why, the screen layout, and devices joining and leaving. Start with <code>omnipointer -v host</code> for more detail.</p></details>
@@ -158,6 +160,10 @@
     <details><summary>The pointer doesn't move on my Mac, or Terminal isn't in the Accessibility list</summary><p>Run <code>omnipointer permissions</code>. It asks macOS for the two permissions OmniPointer needs, which adds Terminal to both lists (an app isn't listed until it asks). Then, in <i>System Settings → Privacy &amp; Security</i>, turn on Terminal (or the app you run OmniPointer from) in <b>Accessibility</b> and <b>Input Monitoring</b>. Newer macOS versions call the Accessibility list <b>Device Control and Data Access</b>. If Terminal still isn't listed, click <b>+</b> and add it from <i>Applications → Utilities</i>. Quit Terminal (⌘Q) and reopen it afterwards.</p></details>
     <details><summary>Mac: "command not found: omnipointer"</summary><p>Open a new Terminal window. The installer adds <code>~/.local/bin</code> to your PATH in <code>~/.zprofile</code>, which only applies to new windows. You can also double-click <i>~/Applications/OmniPointer.command</i> or run <code>~/.omnipointer/venv/bin/omnipointer</code>.</p></details>
     <details><summary>Nothing happens on my phone / Fire TV</summary><p>Open the app and check that it shows <b>Connected</b> and that <b>Accessibility service: ON</b> is shown. Some games ignore injected taps. This is an Android limitation.</p></details>
+    <details><summary>Fire TV: the keyboard only works in text boxes (arrows, OK and Back do nothing)</summary><p>Before Android 13, an accessibility service can't press keys in other apps. In the OmniPointer app on the TV, select <b>Enable all keyboard keys</b>. The TV asks <i>"Allow USB debugging?"</i>: tick <i>Always allow</i> and choose OK. The app then starts a small helper through the TV's own ADB debugging, which must stay on, so every key works like a USB keyboard: arrows, Enter = OK, Esc = Back, Menu, and typing anywhere. It starts again by itself after the TV restarts.</p></details>
+    <details><summary>It's hard to move the pointer onto one of my devices</summary><p>In the layout page, a blue line marks every edge where the pointer crosses between devices. If there's no blue line between two screens, they don't quite touch: drag one until it snaps against the other. What counts is each device's outline, so a monitor that sits lower than its neighbour still reaches a device placed above the outline. After crossing, a small twitch doesn't send the pointer back. Push a little past the edge to return. On a phone or TV the arrow flips near the bottom and right edges, so you can always see it.</p></details>
+    <details><summary>How do I disconnect a device?</summary><p>On the hub, click <b>Disconnect</b> on the device's card in the layout page. On the device itself, press <b>Disconnect</b> in the Android app, or press <b>D</b> in the <code>omnipointer join</code> window; press <b>D</b> again to reconnect, or <b>Q</b> to quit. A disconnected device stays out until you reconnect it from that device.</p></details>
+    <details><summary>A screen has no preview in the layout page</summary><p>Previews refresh every few seconds while the layout page is open; turn them off with <b>Screen previews</b>. Windows screens are black while the PC is locked. Android needs version 11 or later. A Fire TV sends one once <b>Enable all keyboard keys</b> is on. A Mac sends one only if Terminal has the <i>Screen Recording</i> permission; OmniPointer never asks for it.</p></details>
     <details><summary>The pointer is too fast/slow on one screen</summary><p>Move that device's <b>Size</b> slider in the layout page. Smaller makes the pointer move faster on that screen, and bigger makes it slower. Phones start at about 0.4×.</p></details>
     <details><summary>Keyboard shortcuts (Windows and Mac)</summary><p><b>Bring the pointer back:</b> Windows <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F1</kbd> or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd>. On a Mac, <kbd>⌃ Control</kbd>+<kbd>⌥ Option</kbd>+<kbd>F1</kbd> or <kbd>⌃</kbd>+<kbd>⌥</kbd>+<kbd>⇧</kbd>+<kbd>Q</kbd>.<br><b>Jump to screen #N:</b> <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F2</kbd> … <kbd>F9</kbd>. The number is shown in the corner of each screen in the layout page. The shortcuts work on the controller's keyboard wherever the pointer is.</p></details>
     <details><summary>The pointer disappeared on my phone</summary><p>Since version 0.2 this fixes itself. If the phone's screen turns off, the accessibility service stops, or the phone stops answering for about 6 seconds, the pointer returns to your computer automatically. While the pointer is on the phone, its screen stays on. You can always press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F1</kbd>. If the layout page shows the phone as <i>screen off</i> or <i>accessibility off</i>, wake it or re-enable the OmniPointer service.</p></details>
@@ -168,7 +174,7 @@
   </section>
 
   <footer class="footer">
-    <span>OmniPointer <span id="footer-version">0.2.1</span></span>
+    <span>OmniPointer <span id="footer-version">0.2.2</span></span>
     <span class="muted" id="built"></span>
   </footer>
   <script src="site.js?v=__ASSET_VERSION__"></script>

@@ -22,6 +22,10 @@ class FakeBackend(Backend):
     def monitors(self):
         return list(self._monitors)
 
+    def snapshot(self, max_w):
+        from ..snapshot import png
+        return [png(1, 1, b"\x10\x20\x30") for _ in self._monitors]
+
     def start_capture(self, callback):
         self._cb = callback
         self.calls.append(("capture", True))

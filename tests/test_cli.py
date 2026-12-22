@@ -58,5 +58,35 @@ class PermissionCheckFailureTests(unittest.TestCase):
         self.assertIn("HELP Accessibility, Input Monitoring", out.getvalue())
 
 
+class PackagedExitTests(unittest.TestCase):
+    """The packaged app is also run by scripts: the Windows installer checks a new build with --version."""
+
+    def run_packaged(self, argv, stdin, answer=None):
+        out = io.StringIO()
+        with mock.patch.object(cli.sys, "frozen", True, create=True), mock.patch.object(cli.sys, "stdin", stdin), \
+                mock.patch("builtins.input", side_effect=answer) as ask, \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as cm:
+                cli.main(argv)
+        return cm.exception.code, out.getvalue(), ask
+
+    def test_version_prints_and_exits_without_prompting(self):
+        code, out, ask = self.run_packaged(["--version"], io.StringIO())
+        self.assertIn(code, (0, None))
+        self.assertEqual(out.strip(), f"OmniPointer {cli.__version__}")
+        ask.assert_not_called()
+
+    def test_bad_arguments_from_a_script_do_not_wait_for_enter(self):
+        code, _, ask = self.run_packaged(["bogus"], io.StringIO(""))
+        self.assertEqual(code, 2)
+        ask.assert_not_called()
+
+    def test_double_clicked_window_waits_for_enter_and_tolerates_eof(self):
+        console = mock.Mock(isatty=mock.Mock(return_value=True))
+        code, _, ask = self.run_packaged(["bogus"], console, answer=EOFError)
+        self.assertEqual(code, 2)
+        ask.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()

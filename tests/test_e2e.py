@@ -146,6 +146,20 @@ class EndToEndTests(unittest.IsolatedAsyncioTestCase):
             html = await asyncio.to_thread(lambda: urllib.request.urlopen(base + "/", timeout=5).read())
             self.assertIn(b"OmniPointer", html)
 
+            # While the page asks for them, every device sends small previews of its screens.
+            def get(path, token):
+                req = urllib.request.Request(base + path, headers={"X-OMP-Token": token})
+                return urllib.request.urlopen(req, timeout=5).read()
+
+            await asyncio.to_thread(get, "/api/state?snaps=1", hub.ui_token)
+            await wait_for(lambda: hub.ui_snapshot("mac", 0) and hub.ui_snapshot("pc", 0))
+            self.assertTrue((await asyncio.to_thread(get, "/api/snap?d=mac&i=0", hub.ui_token)).startswith(b"\x89PNG"))
+            st = await asyncio.to_thread(get_state, hub.ui_token)
+            self.assertEqual(len(next(d for d in st["devices"] if d["id"] == "mac")["snaps"]), 1)
+            with self.assertRaises(urllib.error.HTTPError) as cm:
+                await asyncio.to_thread(get, "/api/snap?d=mac&i=0", "wrong")
+            self.assertEqual(cm.exception.code, 401)
+
             # Drag the Mac above the PC in the UI, then cross the top edge.
             await asyncio.to_thread(post, "/api/layout", {"devices": [{"id": "mac", "x": 0, "y": -900, "scale": 1}]})
             hub_b.emit({"t": "edge", "side": "top", "x": 100, "y": 0})
@@ -176,6 +190,39 @@ class EndToEndTests(unittest.IsolatedAsyncioTestCase):
                 await task
             except asyncio.CancelledError:
                 pass
+            await hub.stop()
+
+
+class DisconnectTests(unittest.IsolatedAsyncioTestCase):
+    """The layout page's Disconnect button, and reconnecting from the device afterwards."""
+
+    async def test_disconnected_device_stays_out_until_reconnected_by_hand(self):
+        code = generate_code()
+        hub = Hub(code, name="pc", port=free_port(), backend=FakeBackend(), discovery=False, web_ui=False,
+                  state_file="hub-disconnect.json")
+        hub.local_id = "pc"
+        await hub.start()
+        client = Client(code, host="127.0.0.1", port=hub.port, name="mac", backend=FakeBackend())
+        client.dev_id = "mac"
+        task = asyncio.create_task(client.run())
+        try:
+            await wait_for(lambda: "mac" in hub.router.devices and hub.router.devices["mac"].online)
+            hub.ui_disconnect("mac")
+            await wait_for(lambda: client.paused and not hub.router.devices["mac"].online)
+            await asyncio.sleep(1.5)
+            self.assertFalse(hub.router.devices["mac"].online)   # it doesn't come back by itself
+
+            client.paused = False   # like an older app that keeps retrying on its own: refused again
+            client._wake.set()
+            await wait_for(lambda: client.paused)
+            self.assertFalse(hub.router.devices["mac"].online)
+
+            client.resume()          # the user reconnects from the device
+            await wait_for(lambda: hub.router.devices["mac"].online)
+            self.assertNotIn("mac", hub.kicked)
+        finally:
+            client.stop()
+            await asyncio.wait_for(task, 5)
             await hub.stop()
 
 

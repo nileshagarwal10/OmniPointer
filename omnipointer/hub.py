@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
 import secrets
 
 from . import config
+from . import snapshot as snap
 from .agent import Agent
 from .crypto import AuthError, derive_master, group_tag, server_handshake
 from .discovery import DISCOVERY_PORT, start_responder
@@ -22,6 +24,10 @@ CLIENT_TIMEOUT = 10      # drop a device after this many seconds without any mes
 TARGET_SILENCE = 6       # bring the pointer home if the device it is on goes quiet this long
 POS_INTERVAL = {"android": 1 / 120, "firetv": 1 / 60}   # pointer updates per second, by platform
 POS_INTERVAL_DEFAULT = 1 / 250
+SNAP_EVERY = {"android": 5, "firetv": 5}   # seconds between screen previews, by platform
+SNAP_EVERY_DEFAULT = 3
+SNAP_GRACE = 4           # keep refreshing previews this long after the layout page last asked
+BYE_REASON = "disconnected from the hub's layout page"
 
 
 def _sanitize_monitors(mons):
@@ -74,6 +80,12 @@ class Hub:
         self._pos_last = {}
         self._pos_pending = {}
         self._pos_timers = {}
+        self.snaps = {}           # dev_id -> {"images": [...], "types": [...], "seqs": [...]}
+        self._snap_seq = 0
+        self._snap_last = {}
+        self._snaps_until = 0.0
+        self._snap_warned = False
+        self.kicked = set()       # disconnected from the UI: only a manual reconnect lets them back
 
     # ----------------------------------------------------------- lifecycle
     async def start(self):
@@ -104,6 +116,7 @@ class Hub:
             self.ui.start()
         self._tasks.append(asyncio.create_task(self._watch_monitors()))
         self._tasks.append(asyncio.create_task(self._watchdog()))
+        self._tasks.append(asyncio.create_task(self._snapshots()))
         self._save_state()
 
     @property
@@ -152,6 +165,51 @@ class Hub:
                 dev = self.router.devices.get(act)
                 log.warning("%s stopped responding; bringing the pointer back", dev.name if dev else act)
                 self.router.return_home(why="device stopped responding")
+
+    async def _snapshots(self):
+        """Refresh the screen previews while the layout page is open and showing them."""
+        while True:
+            await asyncio.sleep(1)
+            now = self.loop.time()
+            if now > self._snaps_until:
+                continue
+            for dev_id, dev in list(self.router.devices.items()):
+                every = SNAP_EVERY.get(dev.platform, SNAP_EVERY_DEFAULT)
+                if not dev.online or now - self._snap_last.get(dev_id, float("-inf")) < every:
+                    continue
+                self._snap_last[dev_id] = now
+                if dev_id == self.local_id:
+                    images = await self.loop.run_in_executor(None, self._local_snapshot)
+                    for i, data in enumerate(images):
+                        self._store_snapshot(dev_id, i, len(images), "image/png", data)
+                else:
+                    self._send(dev_id, {"t": "snap", "w": snap.WIDTH})
+
+    def _local_snapshot(self):
+        try:
+            return self.backend.snapshot(snap.WIDTH)
+        except Exception as e:
+            if not self._snap_warned:
+                self._snap_warned = True
+                log.warning("screen previews aren't available on this device: %r", e)
+            return []
+
+    def _store_snapshot(self, dev_id, i, n, mime, data):
+        if not 0 <= i < min(n, 16) or mime not in ("image/png", "image/jpeg") or len(data) > snap.MAX_BYTES:
+            return
+        entry = self.snaps.setdefault(dev_id, {"images": [], "types": [], "seqs": []})
+        for key, fill in (("images", b""), ("types", ""), ("seqs", 0)):
+            del entry[key][n:]
+            entry[key].extend([fill] * (n - len(entry[key])))
+        self._snap_seq += 1
+        entry["images"][i], entry["types"][i], entry["seqs"][i] = data, mime, self._snap_seq
+
+    def _on_snapshot(self, dev_id, msg):
+        try:
+            data = base64.b64decode(msg.get("image") or "", validate=True)
+            self._store_snapshot(dev_id, int(msg.get("i", 0)), int(msg.get("n", 1)), str(msg.get("type")), data)
+        except (TypeError, ValueError):
+            pass
 
     # ----------------------------------------------------------- transport
     def _send(self, dev_id, msg):
@@ -210,6 +268,13 @@ class Hub:
             log.warning("rejected %s: same device id as hub", peer)
             ch.close()
             return
+        if dev.id in self.kicked:
+            if not hello.get("manual"):
+                log.debug("%s tried to rejoin by itself after being disconnected; refused", dev.name)
+                ch.send({"t": "bye", "reason": BYE_REASON})
+                ch.close()
+                return
+            self.kicked.discard(dev.id)
         old = self.clients.pop(dev.id, None)
         if old:
             old.close()
@@ -238,6 +303,8 @@ class Hub:
                 elif t == "status":
                     self.router.set_accepting(dev.id, msg.get("accepting") is not False,
                                               str(msg.get("reason") or "")[:80])
+                elif t == "snapshot":
+                    self._on_snapshot(dev.id, msg)
                 elif t == "request_controller":
                     self._try_set_controller(dev.id, remember=True)
                 elif t == "release_controller":
@@ -274,11 +341,31 @@ class Hub:
         overlay.show(label)
 
     # ---------------------------------------------------------- UI actions
-    def ui_state(self):
+    def ui_state(self, want_snaps=False):
+        if want_snaps:
+            self._snaps_until = self.loop.time() + SNAP_GRACE
         st = self.router.state()
+        for d in st["devices"]:
+            d["snaps"] = self.snaps.get(d["id"], {}).get("seqs", [])
         st.update({"code": self.code, "hub": self.local_id, "hub_name": self.name,
                    "port": self.port, "preferred_controller": self.preferred_controller})
         return st
+
+    def ui_snapshot(self, dev_id, i):
+        entry = self.snaps.get(dev_id)
+        if entry and 0 <= i < len(entry["images"]) and entry["images"][i]:
+            return entry["types"][i], entry["images"][i]
+        return None
+
+    def ui_disconnect(self, dev_id):
+        ch = self.clients.get(dev_id)
+        if dev_id == self.local_id or not ch:
+            raise ValueError("that device isn't connected to this hub")
+        dev = self.router.devices.get(dev_id)
+        log.info("%s disconnected from the layout page", dev.name if dev else dev_id)
+        self.kicked.add(dev_id)
+        ch.send({"t": "bye", "reason": BYE_REASON})
+        ch.close()
 
     def ui_set_layout(self, items):
         for it in items:
@@ -314,6 +401,7 @@ class Hub:
             del self.router.devices[dev_id]
             self.router.placements.pop(dev_id, None)
             self.router.settings.pop(dev_id, None)
+            self.snaps.pop(dev_id, None)
             self._save_state()
 
     # ------------------------------------------------------------- persist

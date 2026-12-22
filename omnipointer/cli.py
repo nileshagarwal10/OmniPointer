@@ -6,6 +6,7 @@ import asyncio
 import logging
 import platform
 import sys
+import threading
 import webbrowser
 from logging.handlers import RotatingFileHandler
 
@@ -119,11 +120,65 @@ async def _join(args):
     client = Client(code, host=args.host or saved.get("host"), port=args.port,
                     backend=get_backend(args.backend) if args.backend else None,
                     want_controller=args.controller)
-    print(f"Joining group {code} ... (Ctrl+C to stop)\nLog file: {args.log_path or '(not available)'}", flush=True)
+    loop = asyncio.get_running_loop()
+
+    def on_key(ch):
+        if ch == "d" and client.paused:
+            print("Connecting again...", flush=True)
+            client.resume()
+        elif ch == "d":
+            print("Disconnected. Press D to connect again, or Q to quit.", flush=True)
+            client.pause()
+        elif ch == "q":
+            client.stop()
+
+    if _console_keys(loop, on_key):
+        client.paused_hint = "Press D to connect again, or Q to quit."
+        controls = "Press D to disconnect (and D again to reconnect), Q to quit."
+    else:
+        client.exit_when_kicked = True
+        controls = "Ctrl+C to stop."
+    print(f"Joining group {code} ... {controls}\nLog file: {args.log_path or '(not available)'}", flush=True)
     try:
         await client.run()
     finally:
         client.stop()
+
+
+def _console_keys(loop, on_key) -> bool:
+    """Deliver single key presses typed in this console window to on_key (on the event loop)."""
+    if not (sys.stdin and sys.stdin.isatty()):
+        return False
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+            read = msvcrt.getwch
+        else:
+            import atexit
+            import termios
+            import tty
+            fd = sys.stdin.fileno()
+            saved = termios.tcgetattr(fd)
+            tty.setcbreak(fd)   # keys arrive without Enter; Ctrl+C still works
+            atexit.register(termios.tcsetattr, fd, termios.TCSADRAIN, saved)
+
+            def read():
+                return sys.stdin.read(1)
+    except (ImportError, OSError):
+        return False
+
+    def run():
+        while True:
+            try:
+                ch = read()
+            except (OSError, ValueError, EOFError):
+                return
+            if not ch:
+                return
+            loop.call_soon_threadsafe(on_key, ch.lower())
+
+    threading.Thread(target=run, name="omp-keys", daemon=True).start()
+    return True
 
 
 def _info(_args):
@@ -180,13 +235,18 @@ def main(argv=None):
     try:
         _run(argv)
     except SystemExit as e:
-        if getattr(sys, "frozen", False) and e.code not in (0, None):
-            input("\nPress Enter to close...")
+        # Keeps a double-clicked console window open on errors; scripts have no Enter to press.
+        if getattr(sys, "frozen", False) and e.code not in (0, None) and sys.stdin and sys.stdin.isatty():
+            try:
+                input("\nPress Enter to close...")
+            except (EOFError, KeyboardInterrupt):
+                pass
         raise
 
 
 def _run(argv):
     p = argparse.ArgumentParser(prog="omnipointer", description="Share one mouse & keyboard across devices over Wi-Fi.")
+    p.add_argument("--version", action="version", version=f"OmniPointer {__version__}")
     p.add_argument("-v", "--verbose", action="store_true")
     p.add_argument("--name", help="display name for this device")
     sub = p.add_subparsers(dest="cmd", required=True)

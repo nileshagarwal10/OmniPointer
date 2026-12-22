@@ -29,7 +29,8 @@ It works like Mouse Without Borders, but across platforms. Move the pointer past
 irm http://10.0.0.18/omnipointer/downloads/install-windows.ps1 | iex
 ```
 
-This installs to `%LOCALAPPDATA%\Programs\OmniPointer` with Start Menu and Desktop shortcuts. Run the same command again to update. If OmniPointer is running, the installer closes it, updates it, and starts it again with the same options. You can also unzip `OmniPointer-Windows-x64-portable.zip` and run `OmniPointer.exe`.
+This installs to `%LOCALAPPDATA%\Programs\OmniPointer` with Start Menu and Desktop shortcuts. Run the same command again to update. The installer checks the download against the website's checksum. If OmniPointer is running, the installer closes it, updates it, and starts it again with the same options; a hub started from the menu comes back as a hub. You can also unzip `OmniPointer-Windows-x64-portable.zip` and run `OmniPointer.exe`.
+On work PCs, Microsoft Defender may not let a script start a program it has just downloaded, so the restart can fail with "Access is denied". The update itself is done: start OmniPointer from the Start Menu.
 Only use the single-file `OmniPointer-Windows-x64.exe` on personal PCs. It unpacks DLLs into `%TEMP%`, and Application Control policies on managed PCs block that with the error *"Bad Image … ucrtbase.dll (0xc0e90002)"*.
 
 **macOS** (needs Python 3.10+). In Terminal:
@@ -62,7 +63,8 @@ The script gets `adb` if needed, then installs the app over ADB (Fire TV by IP a
 * **Fire TV needs this.** Fire OS only lists Amazon's own features under Accessibility, so OmniPointer can't be switched on from the TV. First turn on *Settings → My Fire TV → Developer options → ADB debugging*. If Developer options is missing, go to *My Fire TV → About* and select the device name 7 times. The app shows the TV's IP address.
 * On a phone you can also just open the APK. If **Play Protect** says *"App blocked to protect your device"*, it's because Play Protect blocks sideloaded apps that use Accessibility. Use the script, or temporarily turn off *Play Store → Play Protect → ⚙ → Scan apps with Play Protect* while you install.
 * On **Android 13+**, go to *App info → ⋮ → Allow restricted settings* before enabling the accessibility service. The app has a button for this. The script makes this step unnecessary.
-To rebuild it: `cd android && gradlew assembleDebug` (needs JDK 17 and the Android SDK).
+* **Full keyboard on Fire TV / Android TV.** Before Android 13, an accessibility service can't press arrow keys, OK or Back in other apps, so at first the keyboard only types into text boxes. Select **Enable all keyboard keys** in the app; the setup script does this for you. The TV asks *"Allow USB debugging?"* for OmniPointer itself. Tick *Always allow* and choose OK. The app then starts a small helper through the TV's own ADB debugging, the way scrcpy does, so every key works like a USB keyboard: arrows, Enter = OK, Esc = Back, Menu, and typing anywhere. The mouse wheel also scrolls for real, and the helper starts again by itself after the TV restarts. ADB debugging must stay on.
+To rebuild it: `cd android && gradlew assembleDebug` (needs JDK 17 and the Android SDK). Unit tests: `gradlew testDebugUnitTest`.
 
 ## Use
 
@@ -77,8 +79,8 @@ To rebuild it: `cd android && gradlew assembleDebug` (needs JDK 17 and the Andro
    omnipointer join K7QX2-MZP9A --host 192.168.1.20   # if UDP discovery is blocked on your network
    ```
    On Android / Fire TV, open the app, enter the Group ID, tap **Connect**, then tap **Enable cursor & input** and turn on the *OmniPointer* accessibility service.
-3. **Arrange the screens**: drag each device's screen in the layout page so it matches where it sits on your desk. Edges snap together. Click **Identify** to flash a device's name on its screen, and watch the green glow and red dot to see where the pointer is.
-4. **Test it**: move the mouse past an edge that touches another screen. The pointer and keyboard now control that device.
+3. **Arrange the screens**: drag each device's screen in the layout page so it matches where it sits on your desk. Edges snap together, and a **blue line** marks every edge where the pointer crosses to another device. If two screens have no blue line between them, drag one until it snaps against the other. Each screen shows a live preview, which you can turn off with **Screen previews**. Click **Identify** to flash a device's name on its screen, and watch the green glow and red dot to see where the pointer is.
+4. **Test it**: move the mouse past an edge that touches another screen. The pointer and keyboard now control that device. To come back, push a little past the edge. A small twitch right after crossing doesn't send the pointer back.
    * **Shortcuts**, which work on the controller's keyboard wherever the pointer is:
 
      | | Windows / Linux keyboard | Mac keyboard |
@@ -86,21 +88,25 @@ To rebuild it: `cd android && gradlew assembleDebug` (needs JDK 17 and the Andro
      | Bring the pointer back | **Ctrl+Alt+F1** or **Ctrl+Alt+Shift+Q** | **⌃ Control+⌥ Option+F1** or **⌃⌥⇧Q** |
      | Jump to screen #2 … #9 (numbers shown on each screen in the layout page) | **Ctrl+Alt+F2** … **F9** | **⌃⌥F2** … **F9** |
    * The pointer can't get lost. If a device closes the app, turns its screen off, or stops responding for about 6 seconds, the pointer comes back to the controller by itself. While the pointer is on a phone or TV, its screen stays on.
-   * Screens that touch anywhere along a side are always reachable, so a tall phone next to a wide monitor has no dead zones.
+   * Screens that touch anywhere along a side are always reachable, so a tall phone next to a wide monitor has no dead zones. What counts is the device's outline in the layout page, so a monitor that sits lower than its neighbour still reaches the device above the outline.
    * **Ctrl ↔ ⌘** is swapped automatically between Mac and PC, so Ctrl+C on Windows becomes ⌘C on the Mac. You can change this per device.
    * The **Size** slider sets how big a screen is in the layout. A smaller size makes the pointer move faster on that device. Phones start at their dp size, about 0.4×.
 5. **Switch the controller**: in the layout page, click **"Use this mouse & keyboard"** on the MacBook, for example, and its trackpad and keyboard drive everything. Or start a device as the controller directly with `omnipointer join --controller`.
+6. **Disconnect a device**: click **Disconnect** on its card in the layout page. On the device itself, press **Disconnect** in the Android app, or press **D** in the console window of `omnipointer join`; press **D** again to reconnect, or **Q** to quit. A disconnected device stays out of the group until you reconnect it from that device.
+
+Screen previews: Windows sends a picture of each monitor (black while the PC is locked). Android 11+ and Fire TV with all keyboard keys enabled send theirs. A Mac sends one only if Terminal has the *Screen Recording* permission; OmniPointer never asks for it.
 
 ### On Android / Fire TV the shared mouse does
 
 | Input | Action |
 |---|---|
 | Left click / hold / drag | tap / long-press / swipe |
-| Wheel | scroll (swipe) |
+| Wheel | scroll (swipe; a real mouse wheel on TVs with all keys enabled) |
 | Right click / middle click | Back / Home |
 | Typing | text in the focused field (Android 13+ uses a real input connection, older versions edit the field directly) |
 | Arrows, Tab, Enter | move focus and select (D-pad style on Fire TV) |
 | Esc, media keys, volume keys | Back, play/pause/next/prev, volume |
+| Every key, on Fire TV / Android TV with **Enable all keyboard keys** | real key events, like a USB keyboard (arrows, Enter = OK, Esc = Back, Menu, typing anywhere) |
 
 Phones can also be the **controller**: **"Use this phone as trackpad & keyboard"** opens a trackpad (1 finger moves, tap clicks, 2 fingers scroll, 2-finger tap right-clicks) plus the soft keyboard.
 

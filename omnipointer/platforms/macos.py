@@ -108,6 +108,34 @@ class MacBackend(Backend):
         self._mons, self._mons_at = _monitors(), time.monotonic()
         return list(self._mons)
 
+    def snapshot(self, max_w):
+        # Only if Screen Recording is already allowed: a preview must never trigger a permission prompt.
+        if not getattr(Q, "CGPreflightScreenCaptureAccess", lambda: False)():
+            return []
+        import Foundation
+        from ..snapshot import thumb_size
+
+        err, ids, count = Q.CGGetActiveDisplayList(16, None, None)
+        main = Q.CGMainDisplayID()
+        out = []
+        for d in sorted(ids[:count] if ids else [main], key=lambda d: d != main):
+            img = Q.CGDisplayCreateImage(d)
+            if img is None:
+                return []
+            b = Q.CGDisplayBounds(d)
+            tw, th = thumb_size(int(b.size.width), int(b.size.height), max_w)
+            ctx = Q.CGBitmapContextCreate(None, tw, th, 8, tw * 4, Q.CGColorSpaceCreateDeviceRGB(),
+                                          Q.kCGImageAlphaNoneSkipLast)
+            Q.CGContextSetInterpolationQuality(ctx, Q.kCGInterpolationHigh)
+            Q.CGContextDrawImage(ctx, Q.CGRectMake(0, 0, tw, th), img)
+            data = Foundation.NSMutableData.data()
+            dest = Q.CGImageDestinationCreateWithData(data, "public.png", 1, None)
+            Q.CGImageDestinationAddImage(dest, Q.CGBitmapContextCreateImage(ctx), None)
+            if not Q.CGImageDestinationFinalize(dest):
+                return []
+            out.append(bytes(data))
+        return out
+
     # ------------------------------------------------------------ capture
     def start_capture(self, callback):
         self._cb = callback

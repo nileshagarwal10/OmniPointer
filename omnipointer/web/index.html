@@ -19,8 +19,9 @@
   <main>
     <section class="stage-wrap">
       <div class="toolbar">
-        <span>Drag screens to match how they sit on your desk. Edges snap together.</span>
+        <span>Drag screens to match how they sit on your desk. Edges snap together, and blue lines show where the pointer crosses.</span>
         <span class="spacer"></span>
+        <label class="toggle" title="Show a live picture of each screen (refreshed every few seconds while this page is open)"><input type="checkbox" id="previews"> Screen previews</label>
         <button id="identify-all">Identify all</button>
         <button id="arrange">Auto-arrange</button>
       </div>
@@ -28,6 +29,7 @@
       <div class="legend">
         <span><i class="dot ctl"></i> controller (shares its mouse &amp; keyboard)</span>
         <span><i class="dot act"></i> pointer is here</span>
+        <span><i class="line"></i> pointer can cross here</span>
         <span><i class="dot off"></i> offline</span>
         <span><i class="dot warn"></i> can't show the pointer (e.g. phone screen off)</span>
       </div>

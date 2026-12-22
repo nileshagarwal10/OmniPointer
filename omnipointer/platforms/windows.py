@@ -8,6 +8,7 @@ import time
 from ctypes import wintypes
 
 from .. import keys as K
+from ..snapshot import bgra_to_rgb, png, thumb_size
 from .base import Backend, EdgeThrottle, edge_side
 
 log = logging.getLogger("omnipointer.windows")
@@ -113,6 +114,62 @@ user32.MapVirtualKeyW.restype = wintypes.UINT
 kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
 kernel32.GetModuleHandleW.restype = wintypes.HMODULE
 
+gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
+
+
+class BITMAPINFOHEADER(ctypes.Structure):
+    _fields_ = [("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG), ("biHeight", wintypes.LONG),
+                ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+                ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", wintypes.LONG),
+                ("biYPelsPerMeter", wintypes.LONG), ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD)]
+
+
+user32.GetDC.argtypes = [wintypes.HWND]
+user32.GetDC.restype = wintypes.HDC
+user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
+gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]
+gdi32.CreateCompatibleDC.restype = wintypes.HDC
+gdi32.CreateCompatibleBitmap.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
+gdi32.CreateCompatibleBitmap.restype = wintypes.HBITMAP
+gdi32.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
+gdi32.SelectObject.restype = wintypes.HGDIOBJ
+gdi32.SetStretchBltMode.argtypes = [wintypes.HDC, ctypes.c_int]
+gdi32.SetBrushOrgEx.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
+gdi32.StretchBlt.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                             wintypes.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.DWORD]
+gdi32.GetDIBits.argtypes = [wintypes.HDC, wintypes.HBITMAP, wintypes.UINT, wintypes.UINT, ctypes.c_void_p,
+                            ctypes.POINTER(BITMAPINFOHEADER), wintypes.UINT]
+gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+gdi32.DeleteDC.argtypes = [wintypes.HDC]
+HALFTONE, SRCCOPY = 4, 0x00CC0020
+
+
+def _capture(rect, max_w) -> bytes:
+    """PNG of one monitor (virtual-screen rect), scaled down by GDI to at most max_w pixels wide."""
+    x, y, w, h = rect
+    tw, th = thumb_size(w, h, max_w)
+    screen = user32.GetDC(None)
+    mem = gdi32.CreateCompatibleDC(screen)
+    bmp = gdi32.CreateCompatibleBitmap(screen, tw, th)
+    try:
+        old = gdi32.SelectObject(mem, bmp)
+        gdi32.SetStretchBltMode(mem, HALFTONE)
+        gdi32.SetBrushOrgEx(mem, 0, 0, None)
+        ok = gdi32.StretchBlt(mem, 0, 0, tw, th, screen, x, y, w, h, SRCCOPY)
+        gdi32.SelectObject(mem, old)   # GetDIBits needs the bitmap deselected
+        if not ok:
+            raise ctypes.WinError(ctypes.get_last_error())
+        info = BITMAPINFOHEADER(biSize=ctypes.sizeof(BITMAPINFOHEADER), biWidth=tw, biHeight=-th,
+                                biPlanes=1, biBitCount=32, biCompression=0)
+        buf = ctypes.create_string_buffer(tw * th * 4)
+        if not gdi32.GetDIBits(mem, bmp, 0, th, buf, ctypes.byref(info), 0):
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        gdi32.DeleteObject(bmp)
+        gdi32.DeleteDC(mem)
+        user32.ReleaseDC(None, screen)
+    return png(tw, th, bgra_to_rgb(buf.raw, tw * th))
+
 
 def _monitors():
     mons = []
@@ -174,6 +231,9 @@ class WindowsBackend(Backend):
         self._mons = _monitors()
         self._mons_at = time.monotonic()
         return list(self._mons)
+
+    def snapshot(self, max_w):
+        return [_capture(m, max_w) for m in _monitors()]
 
     # ------------------------------------------------------------ capture
     def start_capture(self, callback):

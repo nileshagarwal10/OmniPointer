@@ -70,6 +70,10 @@ class Backend:
     def monitors(self) -> list[tuple[int, int, int, int]]:
         raise NotImplementedError
 
+    def snapshot(self, max_w: int) -> list[bytes]:
+        """Small images of each screen (same order as monitors()) for the layout page, or []."""
+        return []
+
     # ---------------------------------------------------------- capture
     def start_capture(self, callback) -> None:
         raise NotImplementedError("input capture not supported on this platform")

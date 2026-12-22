@@ -101,13 +101,24 @@
         Invoke-Adb -s $serial shell settings put secure enabled_accessibility_services $value | Out-Null
     }
     Invoke-Adb -s $serial shell settings put secure accessibility_enabled 1 | Out-Null
-    Invoke-Adb -s $serial shell am start -n "$pkg/.MainActivity" | Out-Null
+    # On a TV the app also asks for the full keyboard now, while the user is in front of it.
+    $isTv = (Invoke-Adb -s $serial shell pm list features) -match 'android\.software\.leanback'
+    if ($isTv) {
+        Invoke-Adb -s $serial shell am start -n "$pkg/.MainActivity" --ez enable_keys true | Out-Null
+    } else {
+        Invoke-Adb -s $serial shell am start -n "$pkg/.MainActivity" | Out-Null
+    }
 
     $check = Invoke-Adb -s $serial shell settings get secure enabled_accessibility_services
     Write-Host ""
     if ($check -match [regex]::Escape($service)) {
         Write-Host "OmniPointer is installed and its accessibility service is ON." -ForegroundColor Green
         Write-Host "  On the device: enter the Group ID, press Connect, then drag its screen into place in the layout page."
+        if ($isTv) {
+            Write-Host "  Full keyboard: the TV now asks 'Allow USB debugging?' for OmniPointer itself." -ForegroundColor Cyan
+            Write-Host "  Tick 'Always allow from this computer' and choose OK. Then arrows, Enter (OK), Esc (Back),"
+            Write-Host "  Menu and typing work in every app, and keep working after the TV restarts."
+        }
     } else {
         Write-Host "Installed, but the accessibility service couldn't be switched on (got: $check)." -ForegroundColor Yellow
     }

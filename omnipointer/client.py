@@ -16,6 +16,10 @@ log = logging.getLogger("omnipointer.client")
 PING_INTERVAL = 2  # the hub returns the pointer if the device it is on goes quiet for ~6 s
 
 
+class Kicked(Exception):
+    """The hub disconnected this device on purpose (from its layout page)."""
+
+
 class Client:
     def __init__(self, code: str, host: str | None = None, port: int = HUB_PORT, name: str | None = None,
                  backend=None, want_controller: bool = False, discovery_port: int = DISCOVERY_PORT):
@@ -29,7 +33,13 @@ class Client:
         self.name = name or default_name
         self.connected = asyncio.Event()
         self.agent = None
+        self.paused = False             # disconnected on purpose: wait for resume()
+        self.exit_when_kicked = False   # no way to reconnect by hand (no console): stop instead
+        self.paused_hint = ""           # how to reconnect, added to the "disconnected" message
         self._stop = False
+        self._manual = True             # the next hello comes from a user action, not a retry
+        self._wake = asyncio.Event()
+        self._ch = None
 
     async def run(self, once: bool = False):
         loop = asyncio.get_running_loop()
@@ -38,39 +48,83 @@ class Client:
         self.backend = self.backend or get_backend()
         delay = 1
         while not self._stop:
+            if self.paused:
+                await self._wake.wait()
+                self._wake.clear()
+                delay = 1
+                continue
             host, port = self.host, self.port
             if not host:
                 found = await asyncio.to_thread(discover, tag, 2.5, self.discovery_port)
                 if not found:
                     log.info("Searching for the hub of this group on the LAN...")
-                    await asyncio.sleep(delay)
+                    await self._sleep(delay)
                     delay = min(delay * 2, 10)
                     continue
                 host, port = found[0], int(found[1].get("port", self.port))
             try:
                 await self._session(host, port)
                 delay = 1
+            except Kicked as e:
+                self.paused = True
+                log.warning("The hub disconnected this device (%s). %s", e, self.paused_hint)
+                if self.exit_when_kicked:
+                    break
+                continue
             except AuthError as e:
                 log.error("Hub at %s refused us: %s", host, e)
             except (OSError, asyncio.IncompleteReadError, asyncio.TimeoutError) as e:
+                if self.paused or self._stop:
+                    continue
                 log.warning("Connection to %s:%s lost: %s", host, port, e or type(e).__name__)
             if once or self._stop:
                 break
-            await asyncio.sleep(delay)
+            await self._sleep(delay)
             delay = min(delay * 2, 10)
+
+    async def _sleep(self, seconds):
+        """Wait before retrying; pause(), resume() and stop() cut the wait short."""
+        try:
+            await asyncio.wait_for(self._wake.wait(), seconds)
+        except asyncio.TimeoutError:
+            pass
+        self._wake.clear()
 
     def stop(self):
         self._stop = True
+        self._drop()
+
+    def pause(self):
+        """Disconnect from the hub and stay disconnected until resume()."""
+        self.paused = True
+        self._drop()
+
+    def resume(self):
+        self.paused = False
+        self._manual = True
+        self._wake.set()
+
+    def _drop(self):
+        if self._ch:
+            self._ch.close()
+        self._wake.set()
 
     def _hello(self):
-        return {"t": "hello", "v": 1, "id": self.dev_id, "name": self.name,
-                "platform": self.backend.platform, "capture": self.backend.capture_kind,
-                "monitors": [list(m) for m in self.backend.monitors()]}
+        msg = {"t": "hello", "v": 1, "id": self.dev_id, "name": self.name,
+               "platform": self.backend.platform, "capture": self.backend.capture_kind,
+               "monitors": [list(m) for m in self.backend.monitors()], "manual": self._manual}
+        self._manual = False
+        return msg
 
     async def _session(self, host, port):
         loop = asyncio.get_running_loop()
         reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), 5)
         ch = await asyncio.wait_for(client_handshake(reader, writer, self.master), 5)
+        self._ch = ch
+        if self.paused or self._stop:   # disconnected while this connection was being set up
+            self._ch = None
+            ch.close()
+            return
         self.agent = agent = Agent(self.backend, loop, ch.send)
         pinger = None
         try:
@@ -79,6 +133,8 @@ class Client:
                 welcome = await asyncio.wait_for(ch.recv(), 5)
             except asyncio.IncompleteReadError:
                 raise AuthError("hub closed the connection - is the Group ID correct?") from None
+            if welcome.get("t") == "bye":
+                raise Kicked(welcome.get("reason") or "disconnected")
             if welcome.get("t") != "welcome":
                 raise AuthError("unexpected reply")
             log.info("Connected to hub '%s' at %s:%s", welcome.get("name"), host, port)
@@ -88,9 +144,13 @@ class Client:
             pinger = asyncio.create_task(self._pinger(ch))
             while True:
                 msg = await asyncio.wait_for(ch.recv(), 4 * PING_INTERVAL)
-                if msg.get("t") not in ("pong", "welcome"):
+                t = msg.get("t")
+                if t == "bye":
+                    raise Kicked(msg.get("reason") or "disconnected")
+                if t not in ("pong", "welcome"):
                     agent.handle(msg)
         finally:
+            self._ch = None
             self.connected.clear()
             if pinger:
                 pinger.cancel()

@@ -14,8 +14,14 @@
   let view = { scale: 0.1, ox: 0, oy: 0 };
   let drag = null;
   let saveSeq = 0;
+  let previews = localStorage.getItem("ompPreviews") !== "0";
   const pendingScale = new Map();
   const els = new Map();
+  const shots = new Map();      // "id:index" -> { seq, url } of the latest screen preview
+  const fetching = new Set();
+  const linkLayer = document.createElement("div");
+  linkLayer.id = "links";
+  stage.appendChild(linkLayer);
   const cursor = document.createElement("div");
   cursor.id = "cursor";
   stage.appendChild(cursor);
@@ -64,7 +70,7 @@
 
   function snap(d, nx, ny) {
     const [w, h] = size(d);
-    const th = 14 / view.scale;
+    const th = 18 / view.scale;
     let bx = { v: nx, dist: th }, by = { v: ny, dist: th };
     for (const o of state.devices) {
       if (o.id === d.id) continue;
@@ -115,13 +121,14 @@
         el.dataset.sig = sig;
         el.replaceChildren();
         const b = bbox(d), s = d.scale * view.scale;
-        for (const m of d.monitors) {
+        d.monitors.forEach((m, i) => {
           const mon = document.createElement("div");
           mon.className = "monitor";
+          mon.dataset.idx = i;
           Object.assign(mon.style, { left: `${(m[0] - b.x0) * s}px`, top: `${(m[1] - b.y0) * s}px`,
                                      width: `${m[2] * s}px`, height: `${m[3] * s}px` });
           el.appendChild(mon);
-        }
+        });
         if (d.number) {
           const n = document.createElement("div");
           n.className = "num";
@@ -136,15 +143,62 @@
         sub.textContent = d.online && d.accepting === false ? `⚠ ${d.status}` : `${b.w}×${b.h}`;
         el.append(l, sub);
       }
+      paintShots(el, d);
       if (!drag || drag.id !== d.id) place(el, d);
     }
     for (const [id, el] of els) if (!seen.has(id)) { el.remove(); els.delete(id); }
+    renderLinks();
 
     const act = state.devices.find((d) => d.id === state.active && d.online);
     cursor.style.display = act && !state.local_mode ? "block" : "none";
     if (act) {
       cursor.style.left = `${view.ox + state.cursor[0] * view.scale}px`;
       cursor.style.top = `${view.oy + state.cursor[1] * view.scale}px`;
+    }
+  }
+
+  // Live previews: each screen's latest image, fetched with the token when the hub has a newer one.
+  function paintShots(el, d) {
+    el.querySelectorAll(".monitor").forEach((mon) => {
+      const i = Number(mon.dataset.idx), seq = (d.snaps || [])[i], key = `${d.id}:${i}`;
+      const shot = shots.get(key);
+      const url = previews && shot ? `url("${shot.url}")` : "";
+      if (mon.style.backgroundImage !== url) mon.style.backgroundImage = url;
+      if (previews && seq && (!shot || shot.seq !== seq) && !fetching.has(key)) loadShot(d.id, i, seq);
+    });
+  }
+
+  async function loadShot(id, i, seq) {
+    const key = `${id}:${i}`;
+    fetching.add(key);
+    try {
+      const res = await fetch(`/api/snap?d=${encodeURIComponent(id)}&i=${i}`, { headers: { "X-OMP-Token": token } });
+      if (!res.ok) return;
+      const url = URL.createObjectURL(await res.blob());
+      const old = shots.get(key);
+      shots.set(key, { seq, url });
+      if (old) URL.revokeObjectURL(old.url);
+      const el = els.get(id), d = state && state.devices.find((x) => x.id === id);
+      if (el && d) paintShots(el, d);
+    } catch (e) { /* the next poll retries */ } finally { fetching.delete(key); }
+  }
+
+  // Blue lines: where the pointer crosses from one device to another.
+  let linksSig = "";
+  function renderLinks() {
+    const segs = drag ? [] : (state.links || []);
+    const sig = JSON.stringify([segs, view]);
+    if (sig === linksSig) return;
+    linksSig = sig;
+    linkLayer.replaceChildren();
+    for (const [x1, y1, x2, y2] of segs) {
+      const s = document.createElement("div");
+      s.className = "link";
+      const left = view.ox + Math.min(x1, x2) * view.scale, top = view.oy + Math.min(y1, y2) * view.scale;
+      Object.assign(s.style, x1 === x2
+        ? { left: `${left - 2}px`, top: `${top}px`, width: "4px", height: `${Math.abs(y2 - y1) * view.scale}px` }
+        : { left: `${left}px`, top: `${top - 2}px`, width: `${Math.abs(x2 - x1) * view.scale}px`, height: "4px" });
+      linkLayer.appendChild(s);
     }
   }
 
@@ -155,6 +209,7 @@
     drag = { id, el: ev.currentTarget, sx: ev.clientX, sy: ev.clientY, ox: d.x, oy: d.y, moved: false };
     ev.currentTarget.setPointerCapture(ev.pointerId);
     ev.currentTarget.classList.add("dragging");
+    renderLinks();
   }
 
   stage.addEventListener("pointermove", (ev) => {
@@ -172,6 +227,7 @@
     el.classList.remove("dragging");
     drag = null;
     if (moved) await saveLayout();
+    else render();
   }
   stage.addEventListener("pointerup", endDrag);
   stage.addEventListener("pointercancel", endDrag);
@@ -265,6 +321,16 @@
         forget.textContent = "Forget";
         forget.onclick = () => api("/api/forget", { id: d.id }).then(setState).catch(showErr);
         row1.append(forget);
+      } else if (d.id !== state.hub) {
+        const bye = document.createElement("button");
+        bye.textContent = "Disconnect";
+        bye.title = "Drop this device from the group. It stays out until you reconnect it from the device itself.";
+        bye.onclick = () => {
+          if (confirm(`Disconnect ${label(d)}? It stays disconnected until you reconnect it from that device.`)) {
+            api("/api/disconnect", { id: d.id }).then(setState).catch(showErr);
+          }
+        };
+        row1.append(bye);
       }
 
       const row2 = document.createElement("div");
@@ -329,7 +395,7 @@
   async function poll() {
     try {
       const seq = saveSeq;
-      const s = await api("/api/state");
+      const s = await api(previews ? "/api/state?snaps=1" : "/api/state");
       if (seq === saveSeq) {   // otherwise a save happened meanwhile and this snapshot is stale
         applyLocalEdits(s);
         state = s;
@@ -348,6 +414,13 @@
   $("#copy").onclick = () => state && navigator.clipboard.writeText(state.code);
   $("#identify-all").onclick = () => api("/api/identify", {}).catch(showErr);
   $("#arrange").onclick = autoArrange;
+  const toggle = $("#previews");
+  toggle.checked = previews;
+  toggle.onchange = () => {
+    previews = toggle.checked;
+    localStorage.setItem("ompPreviews", previews ? "1" : "0");
+    render();
+  };
   window.addEventListener("resize", render);
   poll();
 })();
