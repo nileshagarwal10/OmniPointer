@@ -71,6 +71,17 @@ class MainActivity : Activity() {
             text = "Enable cursor & input (Accessibility)"
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         })
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            root.addView(label("Android 13+: if the OmniPointer switch is greyed out (\"Restricted setting\"), " +
+                "open App info → ⋮ (top-right) → Allow restricted settings, then come back and enable it."))
+            root.addView(Button(this).apply {
+                text = "Allow restricted settings (App info)"
+                setOnClickListener {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.fromParts("package", packageName, null)))
+                }
+            })
+        }
         if (!packageManager.hasSystemFeature("android.software.leanback")) {
             root.addView(Button(this).apply {
                 text = "Use this phone as trackpad & keyboard"

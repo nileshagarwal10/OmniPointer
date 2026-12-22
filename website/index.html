@@ -72,6 +72,14 @@
         <a class="btn primary block" data-file="OmniPointer-Android.apk" href="downloads/OmniPointer-Android.apk">Download .apk</a>
         <p class="meta" data-meta="OmniPointer-Android.apk"></p>
         <p class="small"><b>Fire TV:</b> open the <i>Downloader</i> app and enter<br><code class="base-apk"></code></p>
+        <details class="mini"><summary>"App blocked to protect your device"? (Play Protect)</summary>
+          <p class="small">Android blocks apps that use Accessibility when you install them from a browser or file manager. Either:</p>
+          <ol class="small">
+            <li><b>Pause Play Protect while installing:</b> Play Store → profile icon → <i>Play Protect</i> → ⚙ → turn off <i>Scan apps with Play Protect</i>. Install the APK, then turn it back on.</li>
+            <li><b>Or install from a computer with ADB:</b> <code>adb install OmniPointer-Android.apk</code>. Play Protect doesn't block ADB installs.</li>
+          </ol>
+          <p class="small">On <b>Android 13+</b>, before you enable the accessibility service, open the app, tap <i>Allow restricted settings</i> (or go to App info → ⋮ → <i>Allow restricted settings</i>), and confirm.</p>
+        </details>
       </article>
 
       <article class="card dl" data-os="linux">
@@ -139,6 +147,8 @@
   <section id="faq" class="section">
     <h2>FAQ &amp; troubleshooting</h2>
     <details><summary>Windows says "Bad Image … ucrtbase.dll" (0xc0e90002)</summary><p>That's the single-file <code>.exe</code> being blocked by your PC's Application Control policy, which is common on work laptops. Install with the PowerShell one-liner or the <b>.zip</b> in the Windows card instead. Both run the same app without unpacking into %TEMP%.</p></details>
+    <details><summary>Android says "App blocked to protect your device" (Play Protect)</summary><p>Google Play Protect blocks apps that request the Accessibility permission when you install them from a browser, file manager or chat app. OmniPointer needs that permission to show a cursor and tap on your phone. To install it, open Play Store → profile icon → <b>Play Protect</b> → ⚙ and turn off <b>Scan apps with Play Protect</b>. Install the APK, then turn scanning back on. You can also install it from a computer with <code>adb install OmniPointer-Android.apk</code>.</p></details>
+    <details><summary>Android: the OmniPointer switch in Accessibility is greyed out ("Restricted setting")</summary><p>Android 13+ restricts sideloaded apps. Open OmniPointer, tap <b>Allow restricted settings</b> (or go to Settings → Apps → OmniPointer → ⋮ → <b>Allow restricted settings</b>), confirm with your PIN, then turn the service on.</p></details>
     <details><summary>My device can't find the hub</summary><p>Auto-discovery uses a UDP broadcast, which guest networks and some mesh routers block. Join with the hub's IP instead: <code>omnipointer join CODE --host 192.168.1.20</code>, or fill in <i>Hub IP</i> in the app. On Windows, allow OmniPointer through the firewall for <b>Private</b> networks.</p></details>
     <details><summary>The pointer doesn't move on my Mac</summary><p>Grant <b>Accessibility</b> and <b>Input Monitoring</b> to the Terminal (or Python) that runs OmniPointer in <i>System Settings → Privacy &amp; Security</i>, then restart it.</p></details>
     <details><summary>Nothing happens on my phone / Fire TV</summary><p>Open the app and check that it shows <b>Connected</b> and that <b>Accessibility service: ON</b> is shown. Some games ignore injected taps. This is an Android limitation.</p></details>

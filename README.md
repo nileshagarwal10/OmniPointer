@@ -45,6 +45,8 @@ pip install ./OmniPointer            # or: pip install dist/omnipointer-0.1.0-py
 * **Linux (X11)**: joins as a target only (it can receive input but can't share its own mouse). `pynput` is installed automatically.
 
 **Android / Fire TV**: install `dist/OmniPointer-android-debug.apk`. On a phone, run `adb install` or open the file. On Fire TV, sideload it with *Downloader* or `adb connect <tv-ip>; adb install …`.
+* If **Play Protect** says *"App blocked to protect your device"*, that's because it blocks sideloaded apps that use Accessibility. Install with `adb install`, or temporarily turn off *Play Store → Play Protect → ⚙ → Scan apps with Play Protect* while you install.
+* On **Android 13+**, go to *App info → ⋮ → Allow restricted settings* before enabling the accessibility service. The app has a button for this.
 To rebuild it: `cd android && gradlew assembleDebug` (needs JDK 17 and the Android SDK).
 
 ## Use
