@@ -23,7 +23,16 @@ It works like Mouse Without Borders, but across platforms. Move the pointer past
 
 ## Install
 
-**Windows**: download the standalone `OmniPointer-Windows-x64.exe` from the website (no Python needed). Or install the Python package:
+**Windows** (no Python needed). In PowerShell:
+
+```powershell
+irm http://10.0.0.18/omnipointer/downloads/install-windows.ps1 | iex
+```
+
+This installs to `%LOCALAPPDATA%\Programs\OmniPointer` with Start Menu and Desktop shortcuts. You can also unzip `OmniPointer-Windows-x64-portable.zip` and run `OmniPointer.exe`.
+Only use the single-file `OmniPointer-Windows-x64.exe` on personal PCs. It unpacks DLLs into `%TEMP%`, and Application Control policies on managed PCs block that with the error *"Bad Image … ucrtbase.dll (0xc0e90002)"*.
+
+You can also install the Python package:
 
 **Windows / macOS / Linux** (Python 3.10+):
 

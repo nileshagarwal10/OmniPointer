@@ -46,12 +46,17 @@
     <p class="muted">Install OmniPointer on <b>every</b> device you want in the group. All the downloads are below.</p>
     <div class="grid dl-grid">
       <article class="card dl" data-os="windows">
-        <div class="dl-head"><span class="ico">🪟</span><div><h3>Windows</h3><p class="muted">Windows 10 / 11 · x64 · no install needed</p></div></div>
-        <a class="btn primary block" data-file="OmniPointer-Windows-x64.exe" href="downloads/OmniPointer-Windows-x64.exe">Download .exe</a>
-        <p class="meta" data-meta="OmniPointer-Windows-x64.exe"></p>
-        <a class="btn block" data-file="OmniPointer-Windows-x64-portable.zip" href="downloads/OmniPointer-Windows-x64-portable.zip">Portable .zip</a>
+        <div class="dl-head"><span class="ico">🪟</span><div><h3>Windows</h3><p class="muted">Windows 10 / 11 · x64 · no Python needed</p></div></div>
+        <div class="cmd"><code id="win-cmd">irm <span class="base"></span>/downloads/install-windows.ps1 | iex</code><button class="copy" data-copy="win-cmd">Copy</button></div>
+        <p class="small">Paste into <b>PowerShell</b>. It installs to your user profile and adds Start Menu and Desktop shortcuts. No admin needed.</p>
+        <a class="btn primary block" data-file="OmniPointer-Windows-x64-portable.zip" href="downloads/OmniPointer-Windows-x64-portable.zip">Download .zip</a>
         <p class="meta" data-meta="OmniPointer-Windows-x64-portable.zip"></p>
-        <p class="small">Double-click it and choose <b>Host</b> or <b>Join</b>. If SmartScreen warns you, click <i>More info → Run anyway</i>. The app isn't code-signed. On work PCs that block the single <code>.exe</code>, unzip the portable version and run <code>OmniPointer.exe</code>.</p>
+        <p class="small">Or unzip it anywhere and double-click <code>OmniPointer\OmniPointer.exe</code>, then choose <b>Host</b> or <b>Join</b>. If SmartScreen warns you, click <i>More info → Run anyway</i>. The app isn't code-signed.</p>
+        <details class="mini"><summary>Single-file .exe (personal PCs only)</summary>
+          <a class="btn block" data-file="OmniPointer-Windows-x64.exe" href="downloads/OmniPointer-Windows-x64.exe">Download single .exe</a>
+          <p class="meta" data-meta="OmniPointer-Windows-x64.exe"></p>
+          <p class="small">It unpacks into %TEMP% when it starts. Work or school PCs with Application Control block that and show <i>"Bad Image … ucrtbase.dll, 0xc0e90002"</i>. Use the installer or the .zip above instead.</p>
+        </details>
       </article>
 
       <article class="card dl" data-os="macos">
@@ -133,6 +138,7 @@
 
   <section id="faq" class="section">
     <h2>FAQ &amp; troubleshooting</h2>
+    <details><summary>Windows says "Bad Image … ucrtbase.dll" (0xc0e90002)</summary><p>That's the single-file <code>.exe</code> being blocked by your PC's Application Control policy, which is common on work laptops. Install with the PowerShell one-liner or the <b>.zip</b> in the Windows card instead. Both run the same app without unpacking into %TEMP%.</p></details>
     <details><summary>My device can't find the hub</summary><p>Auto-discovery uses a UDP broadcast, which guest networks and some mesh routers block. Join with the hub's IP instead: <code>omnipointer join CODE --host 192.168.1.20</code>, or fill in <i>Hub IP</i> in the app. On Windows, allow OmniPointer through the firewall for <b>Private</b> networks.</p></details>
     <details><summary>The pointer doesn't move on my Mac</summary><p>Grant <b>Accessibility</b> and <b>Input Monitoring</b> to the Terminal (or Python) that runs OmniPointer in <i>System Settings → Privacy &amp; Security</i>, then restart it.</p></details>
     <details><summary>Nothing happens on my phone / Fire TV</summary><p>Open the app and check that it shows <b>Connected</b> and that <b>Accessibility service: ON</b> is shown. Some games ignore injected taps. This is an Android limitation.</p></details>
