@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 
 from . import config
 from .agent import Agent
@@ -18,6 +19,36 @@ PING_INTERVAL = 2  # the hub returns the pointer if the device it is on goes qui
 
 class Kicked(Exception):
     """The hub disconnected this device on purpose (from its layout page)."""
+
+
+def _on_daemon_thread(fn, *args) -> asyncio.Future:
+    """Runs a blocking call on a thread of its own, so that quitting never waits for it (threads of the default
+    executor are waited for when the program exits)."""
+    loop = asyncio.get_running_loop()
+    fut = loop.create_future()
+
+    def deliver(result, error):
+        if fut.done():
+            return
+        if error:
+            fut.set_exception(error)
+        else:
+            fut.set_result(result)
+
+    def run():
+        try:
+            result, error = fn(*args), None
+        except Exception as e:
+            result, error = None, e
+        try:
+            loop.call_soon_threadsafe(deliver, result, error)
+        except RuntimeError:
+            pass   # the loop has closed: nobody is waiting any more
+    threading.Thread(target=run, name="omp-discover", daemon=True).start()
+    return fut
+
+
+_WOKEN = object()
 
 
 class Client:
@@ -57,7 +88,9 @@ class Client:
                 continue
             host, port = self.host, self.port
             if not host:
-                found = await asyncio.to_thread(discover, tag, 2.5, self.discovery_port)
+                found = await self._unless_woken(_on_daemon_thread(discover, tag, 2.5, self.discovery_port))
+                if found is _WOKEN:
+                    continue   # stop(), pause() or resume() came first
                 if not found:
                     log.info("Searching for the hub of this group on the LAN...")
                     await self._sleep(delay)
@@ -91,6 +124,19 @@ class Client:
         except asyncio.TimeoutError:
             pass
         self._wake.clear()
+
+    async def _unless_woken(self, fut):
+        """fut's result, or _WOKEN if pause(), resume() or stop() comes first."""
+        waker = asyncio.ensure_future(self._wake.wait())
+        try:
+            done, _ = await asyncio.wait({fut, waker}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            waker.cancel()
+        if fut in done:
+            return fut.result()
+        fut.cancel()
+        self._wake.clear()
+        return _WOKEN
 
     def stop(self):
         self._stop = True

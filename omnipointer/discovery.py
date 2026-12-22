@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import socket
+import threading
 import time
 
 log = logging.getLogger("omnipointer.discovery")
@@ -39,16 +40,55 @@ async def start_responder(tag: str, info: dict, port: int = DISCOVERY_PORT):
     return transport
 
 
+def local_ip_toward(host: str) -> str | None:
+    """This computer's address on the network that leads to `host` (no packet is sent)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect((host, 9))
+            return s.getsockname()[0]
+    except OSError:
+        return None
+
+
+class _NamedAddresses:
+    """This computer's IPv4 addresses, looked up by its host name on a side thread. On a Mac the name goes
+    through mDNS, which can take many seconds; discovery mustn't wait for that, so it uses the last answer."""
+
+    def __init__(self):
+        self.ips: frozenset[str] = frozenset()
+        self._thread: threading.Thread | None = None
+        self._lock = threading.Lock()
+
+    def get(self) -> frozenset[str]:
+        with self._lock:
+            if self._thread is not None and self._thread.is_alive():
+                return self.ips
+            self._thread = thread = threading.Thread(target=self._lookup, name="omp-hostname", daemon=True)
+            thread.start()
+        thread.join(0.1)   # Windows answers at once, from its list of network adapters
+        return self.ips
+
+    def _lookup(self):
+        try:
+            infos = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
+        except OSError:
+            return
+        self.ips = frozenset(info[4][0] for info in infos)
+
+
+_named_addresses = _NamedAddresses()
+
+
 def _broadcast_addresses():
     addrs = {"255.255.255.255"}
-    try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            ip = info[4][0]
-            if not ip.startswith("127."):
-                parts = ip.split(".")
-                addrs.add(".".join(parts[:3] + ["255"]))  # assume /24, the common home-LAN case
-    except OSError:
-        pass
+    ips = set(_named_addresses.get())
+    route_ip = local_ip_toward("192.0.2.1")   # the address on the default route
+    if route_ip:
+        ips.add(route_ip)
+    for ip in ips:
+        if not ip.startswith(("127.", "0.")):
+            parts = ip.split(".")
+            addrs.add(".".join(parts[:3] + ["255"]))  # assume /24, the common home-LAN case
     return addrs
 
 

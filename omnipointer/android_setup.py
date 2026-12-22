@@ -15,7 +15,6 @@ import logging
 import os
 import re
 import shutil
-import socket
 import subprocess
 import sys
 import urllib.request
@@ -24,6 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import adb, config
+from .discovery import local_ip_toward  # noqa: F401  (part of this module's interface; runtime.py uses it)
 from .tvinput import ADB_PORT, KEY_FILE
 
 log = logging.getLogger("omnipointer.android")
@@ -75,16 +75,6 @@ def parse_address(text: str, default_port: int | None = ADB_PORT) -> tuple[str, 
     if not 0 < int(port) < 65536:
         raise SetupError(f"{port} isn't a port number.")
     return host, int(port)
-
-
-def local_ip_toward(host: str) -> str | None:
-    """This computer's address on the network that leads to `host` (no packet is sent)."""
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect((host, 9))
-            return s.getsockname()[0]
-    except OSError:
-        return None
 
 
 def sh_quote(text: str) -> str:

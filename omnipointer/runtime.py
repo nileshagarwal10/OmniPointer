@@ -88,10 +88,15 @@ class Runtime:
         if client:
             client.stop()
             if task:
-                try:
-                    await asyncio.wait_for(task, 5)
-                except (asyncio.TimeoutError, Exception):
-                    log.exception("client didn't stop cleanly")
+                # A client that's still connecting is cancelled rather than waited for.
+                done, _ = await asyncio.wait({task}, timeout=2)
+                if not done:
+                    task.cancel()
+                    done, _ = await asyncio.wait({task}, timeout=3)
+                if not done:
+                    log.warning("the connection to the hub didn't close in time")
+                elif not task.cancelled() and task.exception():
+                    log.error("the connection to the hub ended with an error", exc_info=task.exception())
 
     def set_paused(self, paused: bool):
         c = self.client

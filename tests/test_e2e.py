@@ -4,6 +4,8 @@ import os
 import socket
 import struct
 import tempfile
+import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -237,6 +239,41 @@ class DisconnectTests(unittest.IsolatedAsyncioTestCase):
             client.stop()
             await asyncio.wait_for(task, 5)
             await hub.stop()
+
+
+class SlowLookupTests(unittest.IsolatedAsyncioTestCase):
+    """A Mac can take many seconds to look up its own host name (it goes through mDNS)."""
+
+    async def test_looking_for_the_hub_keeps_to_its_time_limit(self):
+        from omnipointer import discovery
+
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def stuck_lookup(*args, **kwargs):
+            release.wait(5)
+            raise OSError("no answer")
+
+        with mock.patch.object(discovery.socket, "getaddrinfo", stuck_lookup):
+            started = time.monotonic()
+            found = await asyncio.to_thread(discovery.discover, "nobody", 1.0, free_port(socket.SOCK_DGRAM))
+            self.assertIsNone(found)
+            self.assertLess(time.monotonic() - started, 2.5)
+
+    async def test_stopping_doesnt_wait_for_the_search_for_the_hub(self):
+        entered, release = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+
+        def stuck_discover(*args):
+            entered.set()
+            release.wait(5)
+
+        client = Client(generate_code(), name="mac", backend=FakeBackend(), discovery_port=free_port(socket.SOCK_DGRAM))
+        with mock.patch("omnipointer.client.discover", stuck_discover):
+            task = asyncio.create_task(client.run())
+            await wait_for(entered.is_set)
+            client.stop()
+            await asyncio.wait_for(task, 1)
 
 
 class TargetSafetyTests(unittest.IsolatedAsyncioTestCase):
