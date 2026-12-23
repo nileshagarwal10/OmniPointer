@@ -1,16 +1,44 @@
 # OmniPointer
 
-Use **one mouse and keyboard across all your devices over Wi-Fi**: Windows, macOS, Linux, Android phones/tablets, and Fire TV / Android TV.
-It works like Mouse Without Borders, but across platforms. Move the pointer past the edge of one screen and it appears on the next device. The keyboard follows the pointer.
+Use **one mouse, keyboard and clipboard across all your devices over Wi-Fi**: Windows, macOS, Linux, Android phones/tablets, and Fire TV / Android TV.
+It works like Mouse Without Borders, but across platforms. Move the pointer past the edge of one screen and it appears on the next device. The keyboard and the clipboard follow the pointer, so you copy on one device and paste on the next, and you can send files to any device.
 
-```
- ┌──────────┐┌──────────────┐┌────────┐
- │ MacBook  ││  Windows PC  ││ Phone  │   ← drag-and-drop layout (like Windows display settings)
- └──────────┘└──────────────┘└────────┘
-                 ┌───────────┐
-                 │  Fire TV  │
-                 └───────────┘
-```
+**Download** from the website, http://10.0.0.18/omnipointer/ (on the home network), or from the [latest release](https://github.com/nileshagarwal10/OmniPointer/releases/latest): `OmniPointer-Windows.msi` for Windows, `OmniPointer-macOS.dmg` for Apple Silicon Macs, and `OmniPointer-Android.apk` for phones and TVs (the desktop apps include it). Then see [Install](#install) and [Use](#use).
+
+![The layout page: drag the screens into place, see where the pointer is, and drop files on a screen to send them](website/layout.png)
+
+## Features
+
+**📋 Copy & paste and files** ([details](#copy--paste-and-files))
+* **The clipboard follows the pointer.** Copy on one device, move the pointer to another and paste there. Text works on every device. Files and folders copied in Explorer or Finder follow the pointer to the next Windows or Mac computer, up to 100 MB.
+* **Send files to any device**, phones and TVs too: drop them on its screen in the layout page, up to 4 GB at a time. They land in its *Downloads › OmniPointer* folder.
+* **From a phone**, *Share → OmniPointer* sends photos and files to the computer the pointer was on last.
+* What password managers copy is never shared, and **Share clipboard** in the layout page turns it all off.
+
+**🖱️ Pointer & screens**
+* The pointer crosses every edge you arranged, above and below too, and a computer with several monitors works as one desk.
+* Drag-and-drop layout, like Windows display settings: edges snap together, blue lines show where the pointer crosses, plus **Auto-arrange**, **Identify**, renaming, and live previews of the screens.
+* A **Size** slider per screen sets how fast the pointer moves on it.
+* The pointer comes home by itself when a device turns its screen off or stops answering. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F1</kbd> brings it home, and <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F2</kbd>…<kbd>F9</kbd> jumps to screen 2…9 ([shortcuts](#use)).
+
+**⌨️ Keyboard**
+* Typing goes to the device the pointer is on, and keys held while it crosses are let go.
+* **Ctrl ↔ ⌘** swap between PC and Mac: *Auto*, *Always* or *Never* for each device.
+* **Every key on Fire TV / Android TV** with *Enable all keys*: arrows, Enter = OK, Esc = Back, Menu, media and volume keys, and typing anywhere.
+
+**📱 Phones & TVs**
+* The mouse taps, long-presses, swipes and scrolls; right click is Back and middle click is Home; you can type into any text field ([full list](#on-android--fire-tv-the-shared-mouse-does)).
+* A phone can be the trackpad and keyboard for every screen.
+* **Add a phone or TV…** in the desktop app installs the Android app on a Fire TV, Android TV or phone over Wi-Fi or USB, switches it on and joins it to your group.
+
+**🧭 Apps & devices**
+* A Windows installer (`.msi`) and a Mac app (`.dmg`) with everything inside: Host or Join, the devices in the group, and starting at sign-in. Closing the window keeps sharing in the background.
+* Any Windows, Mac or Linux computer can be the hub. The mouse and keyboard of any Windows or Mac computer, or a phone's trackpad, can be the shared one.
+* Disconnect a device from the hub's layout page or from the device itself; it stays out until it's reconnected there. Devices find the hub by themselves from the Group ID.
+
+**🔒 Privacy & security** ([details](#security))
+* Everything stays on your network: no cloud, no account. Only devices that know the Group ID can join.
+* Everything sent between devices, copies and files included, is encrypted with AES-256-GCM.
 
 ## Concepts
 
@@ -58,7 +86,7 @@ pip install ./OmniPointer            # or: pip install website/downloads/omnipoi
 * **Phone or tablet**: turn on Developer options (*Settings → About phone → Software information → tap Build number 7 times*). Then either turn on *Wireless debugging* (Android 11+, same Wi-Fi), tap *Pair device with pairing code* and enter the pairing address and code it shows, plus the address at the top of the Wireless debugging screen; or turn on *USB debugging* and use a cable. For phones, OmniPointer downloads Google's `adb` tool once, from Google: its license doesn't allow shipping it inside other apps.
 * Fire OS can only switch on another app's accessibility service over ADB, which is why the TV needs ADB debugging. With the `WRITE_SECURE_SETTINGS` permission granted during setup, the app turns its service back on after reboots and updates.
 
-Or set up by hand: download `OmniPointer-Android.apk` from the website, open the app, enter the Group ID, tap **Connect**, then **Enable cursor & input** and turn on the *OmniPointer* accessibility service. From a Windows PC without the app, `irm http://10.0.0.18/omnipointer/downloads/setup-android.ps1 | iex` does the same as **Add a phone or TV**.
+Or set up by hand: download `OmniPointer-Android.apk` from the website, open the app, enter the Group ID, tap **Connect**, then **Enable cursor & input** and turn on the *OmniPointer* accessibility service. From a Windows PC without the desktop app, `irm http://10.0.0.18/omnipointer/downloads/setup-android.ps1 | iex` installs the Android app over ADB and switches it on; then enter the Group ID on the device.
 * If **Play Protect** says *"App blocked to protect your device"*, it's because Play Protect blocks sideloaded apps that use Accessibility. Use **Add a phone or TV**, or temporarily turn off *Play Store → Play Protect → ⚙ → Scan apps with Play Protect* while you install.
 * On **Android 13+**, go to *App info → ⋮ → Allow restricted settings* before enabling the accessibility service. The app has a button for this. Setting up from a computer makes this step unnecessary.
 * **Full keyboard on Fire TV / Android TV.** Before Android 13, an accessibility service can't press arrow keys, OK or Back in other apps, so at first the keyboard only types into text boxes. **Add a phone or TV** turns on every key. Otherwise select **Enable all keyboard keys** in the app, or **Enable all keys** on the TV's card in the layout page. The TV asks *"Allow USB debugging?"*. Tick *Always allow* and choose OK. A small helper then runs through the TV's ADB debugging, the way scrcpy does, so every key works like a USB keyboard: arrows, Enter = OK, Esc = Back, Menu, and typing anywhere. The mouse wheel also scrolls for real. ADB debugging must stay on.
