@@ -22,7 +22,8 @@ log = logging.getLogger("omnipointer.gui")
 CONTROL_PORT = 47813   # a second launch of the app asks the running one to show its window
 MAC = sys.platform == "darwin"
 WIN = sys.platform == "win32"
-BRAND, GREEN, AMBER, RED, GREY = "#1f6feb", "#1a7f37", "#9a6700", "#cf222e", "#6e7781"
+BRAND, GREEN, AMBER, RED, GREY = "#111111", "#1a7f37", "#9a6700", "#cf222e", "#6e7781"
+GOLD, MUTED = "#dcb56c", "#a0a0a0"   # the header's lettering on black, as on the website's dark theme
 ASSETS = Path(__file__).with_name("assets")
 KINDS = {"windows": "Windows", "macos": "Mac", "linux": "Linux", "android": "Android", "firetv": "Fire TV"}
 HOME_KEYS = "Control+Option+F1" if MAC else "Ctrl+Alt+F1"
@@ -198,8 +199,8 @@ class App:
         words = tk.Frame(head, bg=BRAND)
         words.pack(side="left", padx=self.px(12))
         tk.Label(words, text="OmniPointer", bg=BRAND, fg="white", font=self.f_title).pack(anchor="w")
-        tk.Label(words, text="One mouse & keyboard for all your devices", bg=BRAND, fg="#dbe9ff").pack(anchor="w")
-        tk.Label(head, text=f"v{__version__}", bg=BRAND, fg="#dbe9ff").pack(side="right", anchor="n")
+        tk.Label(words, text="One mouse & keyboard for all your devices", bg=BRAND, fg=GOLD).pack(anchor="w")
+        tk.Label(head, text=f"v{__version__}", bg=BRAND, fg=MUTED).pack(side="right", anchor="n")
 
         foot = ttk.Frame(r, padding=(self.px(16), 0, self.px(16), self.px(12)))
         foot.pack(fill="x", side="bottom")

@@ -13,6 +13,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -49,7 +50,14 @@ class MainActivity : Activity() {
                 else InputType.TYPE_CLASS_TEXT
         }
 
-        root.addView(label("OmniPointer", 26f, true, "#E6EDF3"))
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val side = (44 * resources.displayMetrics.density).toInt()
+            addView(ImageView(this@MainActivity).apply { setImageResource(R.mipmap.ic_launcher) },
+                LinearLayout.LayoutParams(side, side).apply { marginEnd = pad / 2 })
+            addView(label("OmniPointer", 26f, true, "#E6EDF3"))
+        })
         root.addView(label("Share one mouse & keyboard across your computers, phone and TV."))
         root.addView(label("Group ID (shown by the hub)", bold = true, color = "#E6EDF3"))
         val code = field("ABCDE-FGHJK", Prefs.code(this), caps = true)

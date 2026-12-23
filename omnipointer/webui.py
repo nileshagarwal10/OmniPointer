@@ -17,7 +17,9 @@ from . import files as F
 log = logging.getLogger("omnipointer.ui")
 
 WEB_DIR = Path(__file__).with_name("web")
-_STATIC = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css"}
+_PAGE = WEB_DIR / "index.html"
+_STATIC = {"/": _PAGE, "/index.html": _PAGE, "/app.js": WEB_DIR / "app.js", "/style.css": WEB_DIR / "style.css",
+           "/icon.png": Path(__file__).with_name("assets") / "icon-64.png"}
 
 
 class _Server(ThreadingHTTPServer):
@@ -88,9 +90,9 @@ class WebUI:
             def do_GET(self):
                 path, _, query = self.path.partition("?")
                 if path in _STATIC:
-                    data = (WEB_DIR / _STATIC[path]).read_bytes()
+                    data = _STATIC[path].read_bytes()
                     self.send_response(200)
-                    self.send_header("Content-Type", mimetypes.guess_type(_STATIC[path])[0] or "text/plain")
+                    self.send_header("Content-Type", mimetypes.guess_type(_STATIC[path].name)[0] or "text/plain")
                     self.send_header("Content-Length", str(len(data)))
                     self.end_headers()
                     self.wfile.write(data)

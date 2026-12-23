@@ -3,7 +3,8 @@
 * { box-sizing: border-box; }
 body { margin:0; font:14px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--fg); }
 header { display:flex; align-items:center; gap:24px; padding:12px 20px; border-bottom:1px solid var(--line); background:var(--panel); }
-.brand { font-weight:700; font-size:18px; }
+.brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:18px; }
+.brand img { display:block; }
 .group code { font-size:16px; padding:2px 8px; background:#0b2a55; border-radius:6px; letter-spacing:1px; }
 .status { margin-left:auto; color:var(--muted); }
 .status.ok { color:var(--act); } .status.err { color:var(--bad); }
