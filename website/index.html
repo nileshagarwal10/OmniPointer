@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>OmniPointer — one mouse &amp; keyboard for every device</title>
-  <meta name="description" content="Share one mouse and keyboard across Windows, macOS, Linux, Android and Fire TV over Wi-Fi. Move the pointer off the edge of one screen and onto the next.">
+  <meta name="description" content="Share one mouse, keyboard and clipboard across Windows, macOS, Linux, Android and Fire TV over Wi-Fi. Move the pointer off the edge of one screen onto the next, copy on one device and paste on another, and send files between them.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css?v=__ASSET_VERSION__">
 </head>
@@ -15,6 +15,7 @@
       <a href="#download">Download</a>
       <a href="#start">Quick start</a>
       <a href="#features">Features</a>
+      <a href="#clipboard">Copy &amp; paste</a>
       <a href="#platforms">Platforms</a>
       <a href="#faq">FAQ</a>
     </div>
@@ -24,17 +25,25 @@
     <div class="hero-text">
       <span class="pill" id="version-pill">v0.3.1</span>
       <h1>One mouse. One keyboard.<br><span class="grad">Every screen you own.</span></h1>
-      <p class="lead">Push the pointer past the edge of your PC and it lands on your MacBook, phone, or Fire TV, and the keyboard follows it. It works like Mouse Without Borders, across platforms, over your Wi-Fi.</p>
+      <p class="lead">Push the pointer past the edge of your PC and it lands on your MacBook, phone, or Fire TV. The keyboard and the clipboard follow it, so you copy on one screen and paste on the next. It works like Mouse Without Borders, across platforms, over your Wi-Fi.</p>
       <div class="cta">
         <a class="btn primary" id="primary-dl" href="#download">Download</a>
         <a class="btn ghost" href="#start">How it works</a>
       </div>
-      <p class="small muted" id="primary-note">Free · works on your local network · end-to-end encrypted</p>
+      <p class="small muted" id="primary-note">Free · works on your local network · encrypted</p>
+      <ul class="chips">
+        <li><a href="#pointer">🖱️ Borderless pointer</a></li>
+        <li><a href="#clipboard">📋 Copy &amp; paste</a></li>
+        <li><a href="#clipboard">📁 Send files</a></li>
+        <li><a href="#phones">📱 Phones &amp; TVs</a></li>
+        <li><a href="#keyboard">⌨️ Every key</a></li>
+        <li><a href="#security">🔒 Private</a></li>
+      </ul>
     </div>
     <div class="hero-art" aria-hidden="true">
       <div class="desk">
         <div class="scr mac"><span>🍎 MacBook</span></div>
-        <div class="scr pc active"><span>🪟 Windows PC</span><i class="cursor"></i></div>
+        <div class="scr pc active"><span>🪟 Windows PC</span><i class="cursor"></i><i class="clipchip">📋</i></div>
         <div class="scr phone"><span>🤖</span></div>
         <div class="scr tv"><span>📺 Fire TV</span></div>
       </div>
@@ -130,20 +139,86 @@
       <li><span class="n">2</span><div><h3>Join your other devices</h3><p>Other computers: choose <b>Join</b>, enter the Group ID and press <b>Start</b>. Phones and TVs: click <b>Add a phone or TV…</b> on the hub and follow the steps, or install the app, enter the ID, tap <b>Connect</b> and turn on the <i>OmniPointer</i> accessibility service.</p></div></li>
       <li><span class="n">3</span><div><h3>Arrange your screens</h3><p>Click <b>Arrange screens…</b> and drag the screens so they match your desk. Edges snap together, just like Windows display settings. Click <b>Identify</b> to flash a device's name on its screen.</p></div></li>
       <li><span class="n">4</span><div><h3>Move across</h3><p>Push the pointer past an edge and the mouse and keyboard now control that device. To bring the pointer home at any time, press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F1</kbd> or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> (on a Mac: <kbd>⌃</kbd>+<kbd>⌥</kbd>+<kbd>F1</kbd>).</p></div></li>
+      <li><span class="n">5</span><div><h3>Copy, paste &amp; send files</h3><p>Copy on one device, move the pointer to another and paste there: text everywhere, files between computers. To send files to any device, drop them on its screen in <b>Arrange screens</b>.</p></div></li>
     </ol>
     <figure class="shot"><img src="layout.png" alt="Screenshot of the drag-and-drop layout page" loading="lazy"><figcaption>The layout page: drag screens into place, choose which device's mouse is shared, and tune each device.</figcaption></figure>
   </section>
 
   <section id="features" class="section">
     <h2>Features</h2>
+    <p class="muted">Everything OmniPointer does, on every device in your group.</p>
+
+    <div id="clipboard" class="spot">
+      <div class="spot-text">
+        <span class="pill">📋 Copy &amp; paste · 📁 Send files</span>
+        <h3>Copy on one device. Paste on the next.</h3>
+        <p>The clipboard follows the pointer, like in Mouse Without Borders. Press <kbd>Ctrl</kbd>+<kbd>C</kbd> on your PC, move the pointer onto your Mac and press <kbd>⌘</kbd>+<kbd>V</kbd>. There's nothing to sync or set up.</p>
+        <ul class="ticks">
+          <li><b>Text</b>, between all your devices: Windows, Mac, Linux, Android phones and Fire TV.</li>
+          <li><b>Files and folders</b> copied in Explorer or Finder follow the pointer to the next Windows or Mac computer, up to 100 MB, ready to paste.</li>
+          <li><b>Send files to any device</b>, phones and TVs too: drop them on its screen in the layout page, up to 4 GB at a time. They land in its <i>Downloads › OmniPointer</i> folder.</li>
+          <li><b>From your phone</b>: <i>Share → OmniPointer</i> sends photos and files to the computer the pointer was on last. Shared text goes to the clipboard.</li>
+          <li><b>Private</b>: what password managers copy is never shared, and the <b>Share clipboard</b> switch turns it all off.</li>
+        </ul>
+      </div>
+      <div class="flows">
+        <div class="flow">
+          <div class="node"><span class="emo">🪟</span><b>PC</b><small><kbd>Ctrl</kbd>+<kbd>C</kbd></small></div>
+          <div class="link"><span>pointer moves</span></div>
+          <div class="node"><span class="emo">🍎</span><b>Mac</b><small><kbd>⌘</kbd>+<kbd>V</kbd></small></div>
+          <p class="cap">Text, files and folders follow the pointer</p>
+        </div>
+        <div class="flow">
+          <div class="node"><span class="emo">🗂️</span><b>Layout page</b><small>drop files on a screen</small></div>
+          <div class="link"><span>sent</span></div>
+          <div class="node"><span class="emo">📺</span><b>Fire TV</b><small>Downloads › OmniPointer</small></div>
+          <p class="cap">Send files to any device, up to 4 GB at a time</p>
+        </div>
+        <div class="flow">
+          <div class="node"><span class="emo">📱</span><b>Phone</b><small>Share → OmniPointer</small></div>
+          <div class="link"><span>sent</span></div>
+          <div class="node"><span class="emo">💻</span><b>Computer</b><small>Downloads › OmniPointer</small></div>
+          <p class="cap">Photos and files from your phone</p>
+        </div>
+      </div>
+    </div>
+
+    <h3 class="group" id="pointer">🖱️ Pointer &amp; screens</h3>
     <div class="grid feat">
-      <div class="card"><h3>🖱️ Borderless pointer</h3><p>The pointer flows between screens at whatever edges you arranged, including above and below, and across multi-monitor setups.</p></div>
-      <div class="card"><h3>🧩 2D drag-and-drop layout</h3><p>Arrange devices visually with snapping, and see a live preview of every screen. Blue lines show exactly where the pointer crosses. Size each screen (for HiDPI or speed) and watch where the pointer is.</p></div>
-      <div class="card"><h3>🔁 Any device can lead</h3><p>Any Windows, Mac or Linux machine can be the hub. Any desktop, or an Android phone used as a trackpad, can share its mouse and keyboard.</p></div>
-      <div class="card"><h3>⌨️ Smart keyboard</h3><p>Ctrl ↔ ⌘ swap automatically between PC and Mac. Held keys are released when you switch screens, so nothing gets stuck.</p></div>
-      <div class="card"><h3>📺 Phones &amp; TVs</h3><p>On Android/Fire TV, clicks become taps, the wheel scrolls, right-click is Back, and you can type into text fields. On a TV, <b>Enable all keyboard keys</b> makes every key work like a USB keyboard: arrows, OK, Back and Menu.</p></div>
-      <div class="card"><h3>📋 Copy, paste &amp; send files</h3><p>Copy on one device and paste on the one the pointer moves to: text everywhere, files and folders between computers (up to 100 MB). Drop files on any screen in the layout page to send them, or use <b>Share → OmniPointer</b> on a phone. Password managers' copies are never shared.</p></div>
-      <div class="card"><h3>🔒 Private by design</h3><p>Everything stays on your LAN. Joining needs the Group ID, and every message is encrypted with AES-256-GCM. No cloud, no account.</p></div>
+      <div class="card"><h4>Borderless pointer</h4><p>Push the pointer past any edge, above and below too, and it carries on onto the device placed there. Computers with several monitors work as one big desk.</p></div>
+      <div class="card"><h4>Drag-and-drop layout</h4><p>Arrange screens like Windows display settings: edges snap together and blue lines show where the pointer crosses. <b>Auto-arrange</b> lays them out for you, <b>Identify</b> flashes a device's name on its screen, and you can rename devices.</p></div>
+      <div class="card"><h4>Live screen previews</h4><p>Screens in the layout page show a live picture of what's on them, refreshed every few seconds, and a green glow and red dot show where the pointer is right now.</p></div>
+      <div class="card"><h4>Size and speed per screen</h4><p>Every device has a <b>Size</b> slider: smaller makes the pointer move faster on that screen, bigger makes it slower. Phones start small, at about 0.4×.</p></div>
+      <div class="card"><h4>Never lost, never bouncing</h4><p>If a phone turns its screen off or a device stops answering for about 6 seconds, the pointer comes home by itself. Right after crossing, a wobbly hand can't send it straight back.</p></div>
+      <div class="card"><h4>Shortcuts</h4><p><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F1</kbd> brings the pointer home from anywhere (<kbd>⌃</kbd>+<kbd>⌥</kbd>+<kbd>F1</kbd> on a Mac). <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F2</kbd> … <kbd>F9</kbd> jumps straight to screen 2 … 9, as numbered in the layout page.</p></div>
+    </div>
+
+    <h3 class="group" id="keyboard">⌨️ Keyboard</h3>
+    <div class="grid feat">
+      <div class="card"><h4>Follows the pointer</h4><p>Type on whichever device the pointer is on. Keys you're holding when the pointer crosses are let go, so nothing gets stuck.</p></div>
+      <div class="card"><h4>Ctrl ↔ ⌘ swap</h4><p><kbd>Ctrl</kbd>+<kbd>C</kbd> on a PC keyboard becomes <kbd>⌘</kbd>+<kbd>C</kbd> on the Mac, and the other way round. Choose <i>Auto</i>, <i>Always</i> or <i>Never</i> for each device.</p></div>
+      <div class="card"><h4>Every key on your TV</h4><p>With <b>Enable all keys</b>, a Fire TV or Android TV takes every key like a USB keyboard: arrows, Enter = OK, Esc = Back, Menu, media and volume keys, and typing anywhere.</p></div>
+    </div>
+
+    <h3 class="group" id="phones">📱 Phones &amp; TVs</h3>
+    <div class="grid feat">
+      <div class="card"><h4>A real mouse on Android</h4><p>Click to tap, hold to long-press, drag to swipe and turn the wheel to scroll. Right click is Back, middle click is Home, and the mouse's side buttons are Back and Recents. Type straight into any text field.</p></div>
+      <div class="card"><h4>Your phone as a trackpad</h4><p><b>Use this phone as trackpad &amp; keyboard</b> drives every screen from your phone: one finger moves, a tap clicks, two fingers scroll, a two-finger tap right-clicks, and the phone's keyboard types.</p></div>
+      <div class="card"><h4>Set up from your computer</h4><p><b>Add a phone or TV…</b> in the desktop app installs OmniPointer on a Fire TV, Android TV or phone over Wi-Fi or USB, switches it on and joins it to your group. There's nothing to type on the TV.</p></div>
+    </div>
+
+    <h3 class="group" id="control">🧭 Your devices, your way</h3>
+    <div class="grid feat">
+      <div class="card"><h4>Any computer can be the hub</h4><p>Windows, Mac or Linux. The mouse and keyboard of any Windows or Mac computer, or a phone's trackpad, can be the shared one: click <b>Use this mouse &amp; keyboard</b> on its card in the layout page.</p></div>
+      <div class="card"><h4>Apps for Windows and Mac</h4><p>A Windows installer and a Mac app with everything inside. Choose Host or Join, see every device, and start with your computer. Closing the window keeps sharing in the background.</p></div>
+      <div class="card"><h4>Connect and disconnect</h4><p>Take a device out of the group from the hub's layout page or from the device itself, and it stays out until you reconnect it there. <b>Forget</b> devices you no longer use.</p></div>
+      <div class="card"><h4>Finds the hub by itself</h4><p>Devices find the hub on your Wi-Fi from the Group ID. On networks that block that, type the hub's IP address once.</p></div>
+    </div>
+
+    <h3 class="group" id="security">🔒 Privacy &amp; security</h3>
+    <div class="grid feat">
+      <div class="card"><h4>Stays on your network</h4><p>No cloud, no account, nothing to sign up for. Only devices that know your Group ID can join.</p></div>
+      <div class="card"><h4>Encrypted</h4><p>Everything sent between your devices, including what you copy and the files you send, is encrypted with AES-256-GCM, with new keys for each connection. The layout page opens only on the hub itself.</p></div>
     </div>
   </section>
 
@@ -194,7 +269,7 @@
     <details><summary>The pointer disappeared on my phone</summary><p>Since version 0.2 this fixes itself. If the phone's screen turns off, the accessibility service stops, or the phone stops answering for about 6 seconds, the pointer returns to your computer automatically. While the pointer is on the phone, its screen stays on. You can always press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F1</kbd>. If the layout page shows the phone as <i>screen off</i> or <i>accessibility off</i>, wake it or re-enable the OmniPointer service.</p></details>
     <details><summary>How do I make my MacBook's keyboard the shared one?</summary><p>Click <b>Use this mouse &amp; keyboard</b> on the MacBook's card in the layout page. Or, when you choose <b>Join</b> in the app on the MacBook, tick <b>Use this computer's mouse &amp; keyboard for all devices</b> (<code>omnipointer join --controller</code> on the command line).</p></details>
     <details><summary>Is it safe?</summary><p>Only devices that know your Group ID can join, and all traffic is encrypted. Keep the ID private. You can make a new one with <code>omnipointer new-code</code> and restart the hub with <code>--code NEW-ID</code>.</p></details>
-    <details><summary>What isn't supported yet?</summary><p>Copying images, and dragging files from one screen to another (drop them on a screen in the layout page instead). Windows UAC prompts and the lock screen can't be controlled remotely, which is an OS restriction. The Mac app is for Apple Silicon; Intel Macs use the install script.</p></details>
+    <details><summary>What isn't supported yet?</summary><p>Copying images, copies made on Linux (Linux can paste), and dragging files from one screen to another (drop them on a screen in the layout page instead). Windows UAC prompts and the lock screen can't be controlled remotely, which is an OS restriction. The Mac app is for Apple Silicon; Intel Macs use the install script.</p></details>
     <details><summary>Ports used</summary><p>UDP 47810 (discovery), TCP 47811 (encrypted device link), TCP 47812 (layout page, localhost only).</p></details>
   </section>
 
