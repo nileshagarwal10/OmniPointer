@@ -47,10 +47,22 @@ foreach ($s in $scripts) {
 
 # Cache-bust CSS/JS, and serve the install scripts as text, so a browser shows them instead of saving them
 $stamp = ((Get-FileHash "$site\style.css").Hash + (Get-FileHash "$site\site.js").Hash).Substring(0, 12).ToLower()
-$page = (Get-Content "$site\index.html" -Raw -Encoding utf8).Replace("__ASSET_VERSION__", $stamp)
-[IO.File]::WriteAllText("$site\index.html", $page, (New-Object Text.UTF8Encoding $false))
+foreach ($p in "index.html", "404.html") {
+    $page = (Get-Content "$site\$p" -Raw -Encoding utf8).Replace("__ASSET_VERSION__", $stamp)
+    [IO.File]::WriteAllText("$site\$p", $page, (New-Object Text.UTF8Encoding $false))
+}
+# Same security headers as mlife.ai; connect-src also allows api.github.com, which site.js asks for download counts.
+# With 404.html in the site, Pages answers unknown paths (scanners probing /.env, /dump.sql...) with 404, not the home page.
+$security = @(
+    "/*",
+    "  X-Content-Type-Options: nosniff",
+    "  X-Frame-Options: DENY",
+    "  Referrer-Policy: strict-origin-when-cross-origin",
+    "  Permissions-Policy: camera=(), microphone=(), geolocation=()",
+    "  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://api.github.com https://cloudflareinsights.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests"
+) -join "`n"
 $headers = ($scripts | ForEach-Object { "/downloads/$_`n  Content-Type: text/plain; charset=utf-8" }) -join "`n"
-[IO.File]::WriteAllText("$site\_headers", "$headers`n", (New-Object Text.UTF8Encoding $false))
+[IO.File]::WriteAllText("$site\_headers", "$security`n$headers`n", (New-Object Text.UTF8Encoding $false))
 Write-Host "Built $site for OmniPointer $version"
 if ($BuildOnly) { return }
 
