@@ -56,8 +56,8 @@ h2 { font-size:2rem; margin:0 0 8px; }
 .dl-head { display:flex; gap:14px; align-items:center; } .dl-head p { margin:0; font-size:.85rem; }
 .ico { font-size:2rem; }
 .meta { font-size:.8rem; color:var(--muted); min-height:1.2em; margin-top:8px !important; word-break:break-all; }
-.cmd { display:flex; gap:6px; margin-top:12px; } .cmd code { flex:1; overflow-x:auto; white-space:nowrap; padding:8px; font-size:.78rem; }
-.copy { background:#18213a; color:var(--fg); border:1px solid var(--line); border-radius:6px; cursor:pointer; padding:0 10px; }
+.cmd { display:flex; gap:6px; margin-top:12px; }
+.cmd code { flex:1; overflow-x:auto; white-space:nowrap; padding:8px; font-size:.78rem; cursor:text; -webkit-user-select:all; user-select:all; }
 .checksums { margin-top:20px; } .checksums pre { background:#0e1422; border:1px solid var(--line); border-radius:10px; padding:14px; overflow-x:auto; font-size:.8rem; }
 
 .steps { list-style:none; padding:0; display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:18px; margin-top:26px; }

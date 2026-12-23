@@ -3,15 +3,6 @@
   const base = location.href.replace(/[#?].*$/, "").replace(/\/(index\.html)?$/, "");
   document.querySelectorAll(".base").forEach((e) => (e.textContent = base));
 
-  document.querySelectorAll(".copy").forEach((b) => b.addEventListener("click", async () => {
-    const text = document.getElementById(b.dataset.copy).textContent;
-    try { await navigator.clipboard.writeText(text); } catch {
-      const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select();
-      document.execCommand("copy"); t.remove();
-    }
-    b.textContent = "Copied"; setTimeout(() => (b.textContent = "Copy"), 1500);
-  }));
-
   const ua = navigator.userAgent;
   const os = /Android|AFT|Silk/i.test(ua) ? "android" : /Mac/i.test(ua) && !/iPhone|iPad/.test(ua) ? "macos"
     : /Win/i.test(ua) ? "windows" : /Linux|X11/i.test(ua) ? "linux" : null;
