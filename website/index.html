@@ -5,12 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>OmniPointer — one mouse &amp; keyboard for every device</title>
   <meta name="description" content="Share one mouse, keyboard and clipboard across Windows, macOS, Linux, Android and Fire TV over Wi-Fi. Move the pointer off the edge of one screen onto the next, copy on one device and paste on another, and send files between them.">
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0b0b" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="favicon-64.png" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preload" href="fonts/mlife-serif.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/mlife-sans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css?v=__ASSET_VERSION__">
 </head>
 <body>
   <nav class="nav">
-    <a class="logo" href="#"><img src="favicon.svg" alt="" width="28" height="28"> OmniPointer</a>
+    <a class="logo" href="#" aria-label="OmniPointer home"><img src="crest-160.webp" alt="" width="36" height="42"><span class="lockup"><span class="wordmark">OmniPointer</span><span class="tagline">Manage devices</span></span></a>
     <div class="links">
       <a href="#download">Download</a>
       <a href="#start">Quick start</a>
@@ -18,14 +23,15 @@
       <a href="#clipboard">Copy &amp; paste</a>
       <a href="#platforms">Platforms</a>
       <a href="#faq">FAQ</a>
-      <a href="https://github.com/nileshagarwal/OmniPointer">GitHub</a>
+      <a href="https://github.com/nileshagarwal10/OmniPointer">GitHub</a>
     </div>
   </nav>
 
   <header class="hero">
     <div class="hero-text">
-      <span class="pill" id="version-pill">v0.3.2</span>
+      <div class="eyebrow"><p class="kicker">MLife · Manage devices</p><span class="pill" id="version-pill">v0.3.2</span></div>
       <h1>One mouse. One keyboard.<br><span class="grad">Every screen you own.</span></h1>
+      <span class="rule" aria-hidden="true"></span>
       <p class="lead">Push the pointer past the edge of your PC and it lands on your MacBook, phone, or Fire TV. The keyboard and the clipboard follow it, so you copy on one screen and paste on the next. It works like Mouse Without Borders, across platforms, over your Wi-Fi.</p>
       <div class="cta">
         <a class="btn primary" id="primary-dl" href="#download">Download</a>
@@ -58,73 +64,107 @@
     <div class="grid dl-grid">
       <article class="card dl" data-os="windows">
         <div class="dl-head"><span class="ico">🪟</span><div><h3>Windows</h3><p class="muted">Windows 10 / 11 · x64 · the Android app is inside</p></div></div>
-        <a class="btn primary block" data-file="OmniPointer-Windows.msi" href="downloads/OmniPointer-Windows.msi">Download installer (.msi)</a>
-        <p class="meta" data-meta="OmniPointer-Windows.msi"></p>
-        <p class="small">Double-click it and click <b>Next</b>. No admin needed, and your settings are kept when you install a newer version over it. If SmartScreen says <i>"Windows protected your PC"</i>, click <i>More info → Run anyway</i>; the installer isn't code-signed. Then open <b>OmniPointer</b> from the Start Menu and choose <b>Host</b> or <b>Join</b>.</p>
-        <p class="small">Or install and update from <b>PowerShell</b>. It closes a running OmniPointer, installs the same .msi and opens the app again. Click the command to select it, then copy it with <kbd>Ctrl</kbd>+<kbd>C</kbd>:</p>
-        <div class="cmd"><code title="Click to select, then press Ctrl+C">irm <span class="base"></span>/downloads/install-windows.ps1 | iex</code></div>
-        <details class="mini"><summary>Portable .zip and single-file .exe</summary>
-          <a class="btn block" data-file="OmniPointer-Windows-x64-portable.zip" href="downloads/OmniPointer-Windows-x64-portable.zip">Download portable .zip</a>
-          <p class="meta" data-meta="OmniPointer-Windows-x64-portable.zip"></p>
-          <p class="small">Unzip it anywhere and double-click <code>OmniPointer\OmniPointer.exe</code>.</p>
-          <a class="btn block" data-file="OmniPointer-Windows-x64.exe" href="downloads/OmniPointer-Windows-x64.exe">Download single .exe (command line)</a>
-          <p class="meta" data-meta="OmniPointer-Windows-x64.exe"></p>
-          <p class="small">It unpacks into %TEMP% when it starts. Work or school PCs with Application Control block that and show <i>"Bad Image … ucrtbase.dll, 0xc0e90002"</i>. Use the installer instead.</p>
-        </details>
+        <div class="dl-get">
+          <a class="btn primary block" data-file="OmniPointer-Windows.msi" href="downloads/OmniPointer-Windows.msi">Download installer (.msi)</a>
+          <p class="meta" data-meta="OmniPointer-Windows.msi"></p>
+        </div>
+        <div class="dl-info">
+          <details><summary>How to install</summary>
+            <p class="small">Double-click it and click <b>Next</b>. No admin needed, and your settings are kept when you install a newer version over it. If SmartScreen says <i>"Windows protected your PC"</i>, click <i>More info → Run anyway</i>; the installer isn't code-signed. Then open <b>OmniPointer</b> from the Start Menu and choose <b>Host</b> or <b>Join</b>.</p>
+            <p class="small">Or install and update from <b>PowerShell</b>. It closes a running OmniPointer, installs the same .msi and opens the app again. Click the command to select it, then copy it with <kbd>Ctrl</kbd>+<kbd>C</kbd>:</p>
+            <div class="cmd"><code title="Click to select, then press Ctrl+C">irm <span class="base"></span>/downloads/install-windows.ps1 | iex</code></div>
+          </details>
+          <details><summary>Portable .zip and single-file .exe</summary>
+            <a class="btn block" data-file="OmniPointer-Windows-x64-portable.zip" href="downloads/OmniPointer-Windows-x64-portable.zip">Download portable .zip</a>
+            <p class="meta" data-meta="OmniPointer-Windows-x64-portable.zip"></p>
+            <p class="small">Unzip it anywhere and double-click <code>OmniPointer\OmniPointer.exe</code>.</p>
+            <a class="btn block" data-file="OmniPointer-Windows-x64.exe" href="downloads/OmniPointer-Windows-x64.exe">Download single .exe (command line)</a>
+            <p class="meta" data-meta="OmniPointer-Windows-x64.exe"></p>
+            <p class="small">It unpacks into %TEMP% when it starts. Work or school PCs with Application Control block that and show <i>"Bad Image … ucrtbase.dll, 0xc0e90002"</i>. Use the installer instead.</p>
+          </details>
+        </div>
       </article>
 
       <article class="card dl" data-os="macos">
         <div class="dl-head"><span class="ico">🍎</span><div><h3>macOS</h3><p class="muted">macOS 11+ · Apple Silicon (M1 and later) · the Android app is inside</p></div></div>
-        <a class="btn primary block" data-file="OmniPointer-macOS.dmg" href="downloads/OmniPointer-macOS.dmg">Download for Mac (.dmg)</a>
-        <p class="meta" data-meta="OmniPointer-macOS.dmg"></p>
-        <p class="small">Open it and drag <b>OmniPointer</b> into <b>Applications</b>. The app isn't notarized by Apple, so the first time you open it macOS says it can't verify it: click <i>Done</i>, go to <i>System Settings → Privacy &amp; Security</i>, scroll down and click <b>Open Anyway</b>.</p>
-        <p class="small">When you press <b>Start</b>, macOS asks for two permissions. Turn on <b>OmniPointer</b> in <b>Accessibility</b> (called <i>Device Control and Data Access</i> on newer macOS) and in <b>Input Monitoring</b>; the app has buttons that open both lists. Then press <b>Restart sharing</b>.</p>
-        <details class="mini"><summary>Intel Mac, or the command line</summary>
-          <div class="cmd"><code title="Click to select, then press ⌘C">curl -fsSL <span class="base"></span>/downloads/install-macos.sh | bash</code></div>
-          <a class="btn block" data-file="install-macos.sh" href="downloads/install-macos.sh">Download install script</a>
-          <p class="meta" data-meta="install-macos.sh"></p>
-          <p class="small">Needs Python 3.10+. Run it in Terminal, then turn on <b>Terminal</b> in both permission lists, quit Terminal (⌘Q), reopen it and run <code>omnipointer</code>.</p>
-        </details>
+        <div class="dl-get">
+          <a class="btn primary block" data-file="OmniPointer-macOS.dmg" href="downloads/OmniPointer-macOS.dmg">Download for Mac (.dmg)</a>
+          <p class="meta" data-meta="OmniPointer-macOS.dmg"></p>
+        </div>
+        <div class="dl-info">
+          <details><summary>How to install</summary>
+            <p class="small">Open it and drag <b>OmniPointer</b> into <b>Applications</b>. The app isn't notarized by Apple, so the first time you open it macOS says it can't verify it: click <i>Done</i>, go to <i>System Settings → Privacy &amp; Security</i>, scroll down and click <b>Open Anyway</b>.</p>
+            <p class="small">When you press <b>Start</b>, macOS asks for two permissions. Turn on <b>OmniPointer</b> in <b>Accessibility</b> (called <i>Device Control and Data Access</i> on newer macOS) and in <b>Input Monitoring</b>; the app has buttons that open both lists. Then press <b>Restart sharing</b>.</p>
+          </details>
+          <details><summary>Intel Mac, or the command line</summary>
+            <div class="cmd"><code title="Click to select, then press ⌘C">curl -fsSL <span class="base"></span>/downloads/install-macos.sh | bash</code></div>
+            <a class="btn block" data-file="install-macos.sh" href="downloads/install-macos.sh">Download install script</a>
+            <p class="meta" data-meta="install-macos.sh"></p>
+            <p class="small">Needs Python 3.10+. Run it in Terminal, then turn on <b>Terminal</b> in both permission lists, quit Terminal (⌘Q), reopen it and run <code>omnipointer</code>.</p>
+          </details>
+        </div>
       </article>
 
       <article class="card dl" data-os="android">
         <div class="dl-head"><span class="ico">🤖</span><div><h3>Android &amp; Fire TV</h3><p class="muted">Android 8+ · phones, tablets, Fire TV, Android TV</p></div></div>
-        <p class="small"><b>Easiest: set it up from your computer.</b> In the OmniPointer app on your Windows PC or Mac, click <b>Add a phone or TV…</b> and follow the steps. It installs the app on the device over Wi-Fi (or USB), switches it on and joins it to your group, so you don't type anything on the TV or phone. Fire TV needs this, because it has no Accessibility switch for other apps.</p>
-        <ul class="small">
-          <li><b>Fire TV / Android TV:</b> turn on <i>Developer options → ADB debugging</i>, enter the TV's IP address, and choose OK when the TV asks <i>"Allow USB debugging?"</i>. Done from the hub, that one OK also turns on <b>all keyboard keys</b> on the TV.</li>
-          <li><b>Phone:</b> turn on <i>Developer options → Wireless debugging</i> and enter the pairing code the phone shows, or use a USB cable. The first time, the app downloads Google's <code>adb</code> tool from Google.</li>
-        </ul>
-        <a class="btn primary block" data-file="OmniPointer-Android.apk" href="downloads/OmniPointer-Android.apk">Download .apk</a>
-        <p class="meta" data-meta="OmniPointer-Android.apk"></p>
-        <p class="small">Installing the .apk by hand works too: open the app, enter the Group ID, tap <b>Connect</b> and turn on the <i>OmniPointer</i> accessibility service.</p>
-        <details class="mini"><summary>"App blocked to protect your device"? (Play Protect)</summary>
-          <p class="small">Android blocks apps that use Accessibility when you install them from a browser or file manager. Either:</p>
-          <ol class="small">
-            <li><b>Set it up from your computer</b> with <b>Add a phone or TV…</b> (above). This also handles the greyed-out switch.</li>
-            <li><b>Pause Play Protect while installing:</b> Play Store → profile icon → <i>Play Protect</i> → ⚙ → turn off <i>Scan apps with Play Protect</i>. Install the APK, then turn it back on.</li>
-          </ol>
-          <p class="small">On <b>Android 13+</b>, before you enable the accessibility service, open the app, tap <i>Allow restricted settings</i> (or go to App info → ⋮ → <i>Allow restricted settings</i>), and confirm.</p>
-        </details>
+        <div class="dl-get">
+          <a class="btn primary block" data-file="OmniPointer-Android.apk" href="downloads/OmniPointer-Android.apk">Download .apk</a>
+          <p class="meta" data-meta="OmniPointer-Android.apk"></p>
+        </div>
+        <div class="dl-info">
+          <details><summary>How to install</summary>
+            <p class="small"><b>Easiest: set it up from your computer.</b> In the OmniPointer app on your Windows PC or Mac, click <b>Add a phone or TV…</b> and follow the steps. It installs the app on the device over Wi-Fi (or USB), switches it on and joins it to your group, so you don't type anything on the TV or phone. Fire TV needs this, because it has no Accessibility switch for other apps.</p>
+            <ul class="small">
+              <li><b>Fire TV / Android TV:</b> turn on <i>Developer options → ADB debugging</i>, enter the TV's IP address, and choose OK when the TV asks <i>"Allow USB debugging?"</i>. Done from the hub, that one OK also turns on <b>all keyboard keys</b> on the TV.</li>
+              <li><b>Phone:</b> turn on <i>Developer options → Wireless debugging</i> and enter the pairing code the phone shows, or use a USB cable. The first time, the app downloads Google's <code>adb</code> tool from Google.</li>
+            </ul>
+            <p class="small">Installing the .apk by hand works too: open the app, enter the Group ID, tap <b>Connect</b> and turn on the <i>OmniPointer</i> accessibility service.</p>
+          </details>
+          <details><summary>"App blocked to protect your device"? (Play Protect)</summary>
+            <p class="small">Android blocks apps that use Accessibility when you install them from a browser or file manager. Either:</p>
+            <ol class="small">
+              <li><b>Set it up from your computer</b> with <b>Add a phone or TV…</b> (in <b>How to install</b>). This also handles the greyed-out switch.</li>
+              <li><b>Pause Play Protect while installing:</b> Play Store → profile icon → <i>Play Protect</i> → ⚙ → turn off <i>Scan apps with Play Protect</i>. Install the APK, then turn it back on.</li>
+            </ol>
+            <p class="small">On <b>Android 13+</b>, before you enable the accessibility service, open the app, tap <i>Allow restricted settings</i> (or go to App info → ⋮ → <i>Allow restricted settings</i>), and confirm.</p>
+          </details>
+        </div>
       </article>
 
       <article class="card dl" data-os="linux">
         <div class="dl-head"><span class="ico">🐧</span><div><h3>Linux</h3><p class="muted">X11 · receives the shared mouse &amp; keyboard</p></div></div>
-        <div class="cmd"><code title="Click to select, then press Ctrl+C">curl -fsSL <span class="base"></span>/downloads/install-linux.sh | bash</code></div>
-        <a class="btn block" data-file="install-linux.sh" href="downloads/install-linux.sh">Download install script</a>
-        <p class="meta" data-meta="install-linux.sh"></p>
+        <div class="dl-get">
+          <a class="btn block" data-file="install-linux.sh" href="downloads/install-linux.sh">Download install script</a>
+          <p class="meta" data-meta="install-linux.sh"></p>
+        </div>
+        <div class="dl-info">
+          <details><summary>How to install</summary>
+            <p class="small">Run the script, or paste this into a terminal:</p>
+            <div class="cmd"><code title="Click to select, then press Ctrl+C">curl -fsSL <span class="base"></span>/downloads/install-linux.sh | bash</code></div>
+          </details>
+        </div>
       </article>
 
       <article class="card dl">
         <div class="dl-head"><span class="ico">🐍</span><div><h3>Python package</h3><p class="muted">Any OS with Python 3.10+ (pip)</p></div></div>
-        <a class="btn block" data-file="wheel" href="downloads/">Download .whl</a>
-        <p class="meta" data-meta="wheel"></p>
-        <p class="small"><code>pip install omnipointer-*.whl</code> then <code>omnipointer host</code></p>
+        <div class="dl-get">
+          <a class="btn block" data-file="wheel" href="downloads/">Download .whl</a>
+          <p class="meta" data-meta="wheel"></p>
+        </div>
+        <div class="dl-info">
+          <details><summary>How to install</summary>
+            <p class="small"><code>pip install omnipointer-*.whl</code> then <code>omnipointer host</code></p>
+          </details>
+        </div>
       </article>
 
       <article class="card dl">
         <div class="dl-head"><span class="ico">📦</span><div><h3>Source code</h3><p class="muted">Desktop app, Android app, website, tests</p></div></div>
-        <a class="btn block" data-file="OmniPointer-source.zip" href="downloads/OmniPointer-source.zip">Download .zip</a>
-        <p class="meta" data-meta="OmniPointer-source.zip"></p>
+        <div class="dl-get">
+          <a class="btn block" data-file="OmniPointer-source.zip" href="downloads/OmniPointer-source.zip">Download .zip</a>
+          <p class="meta" data-meta="OmniPointer-source.zip"></p>
+        </div>
+        <div class="dl-info"></div>
       </article>
     </div>
     <details class="checksums"><summary>SHA-256 checksums</summary><pre id="sums">loading…</pre></details>
@@ -273,8 +313,11 @@
   </section>
 
   <footer class="footer">
-    <span>OmniPointer <span id="footer-version">0.3.2</span> · <a href="https://github.com/nileshagarwal/OmniPointer">GitHub</a></span>
-    <span class="muted" id="built"></span>
+    <a class="footer-logo" href="#" aria-label="OmniPointer, back to the top"><img src="crest-160.webp" alt="" width="55" height="64"><span class="wordmark">OmniPointer</span><span class="tagline">Manage devices</span><span class="rule" aria-hidden="true"></span></a>
+    <div class="footer-meta">
+      <span>OmniPointer <span id="footer-version">0.3.2</span> · <a href="https://github.com/nileshagarwal10/OmniPointer">GitHub</a> · Part of <a href="https://mlife.ai/">MLife · Manage life</a></span>
+      <span class="muted" id="built"></span>
+    </div>
   </footer>
   <script src="site.js?v=__ASSET_VERSION__"></script>
 </body>
