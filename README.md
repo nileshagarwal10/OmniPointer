@@ -1,13 +1,13 @@
 # OmniPointer
 
-[![Website](https://img.shields.io/badge/website-download-3b82f6)](https://nileshagarwal.github.io/OmniPointer/)
+[![Website](https://img.shields.io/badge/website-download-bd9647)](https://omnipointer.mlife.ai/)
 [![Latest release](https://img.shields.io/github/v/release/nileshagarwal/OmniPointer)](https://github.com/nileshagarwal/OmniPointer/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/total)](https://github.com/nileshagarwal/OmniPointer/releases)
 
 Use **one mouse, keyboard and clipboard across all your devices over Wi-Fi**: Windows, macOS, Linux, Android phones/tablets, and Fire TV / Android TV.
 It works like Mouse Without Borders, but across platforms. Move the pointer past the edge of one screen and it appears on the next device. The keyboard and the clipboard follow the pointer, so you copy on one device and paste on the next, and you can send files to any device.
 
-**Download** from the website, **https://nileshagarwal.github.io/OmniPointer/**, or from the [latest release](https://github.com/nileshagarwal/OmniPointer/releases/latest), then see [Install](#install) and [Use](#use):
+**Download** from the website, **https://omnipointer.mlife.ai/**, or from the [latest release](https://github.com/nileshagarwal/OmniPointer/releases/latest), then see [Install](#install) and [Use](#use):
 
 | Download | For | Downloads |
 |---|---|---|
@@ -18,7 +18,7 @@ It works like Mouse Without Borders, but across platforms. Move the pointer past
 | [OmniPointer-Android.apk](https://github.com/nileshagarwal/OmniPointer/releases/latest/download/OmniPointer-Android.apk) | Android 8+ phones and tablets, Fire TV, Android TV (the desktop apps include it) | ![](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/OmniPointer-Android.apk?displayAssetName=false&label=) |
 | [OmniPointer-source.zip](https://github.com/nileshagarwal/OmniPointer/releases/latest/download/OmniPointer-source.zip) | The source code | ![](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/OmniPointer-source.zip?displayAssetName=false&label=) |
 
-The Python package (`omnipointer-<version>-py3-none-any.whl`, for Linux and the command line) is on the website and the release page. The counts are GitHub's, for all releases: the website's buttons and the install commands below download from the release too, so every download is counted, and the website shows the same numbers.
+The Python package (`omnipointer-<version>-py3-none-any.whl`, for Linux and the command line) is on the website and the release page. The counts are GitHub's, for all releases. The website serves its own copies of the files, so its downloads aren't in them.
 
 ![The layout page: drag the screens into place, see where the pointer is, and drop files on a screen to send them](website/layout.png)
 
@@ -69,7 +69,7 @@ The Python package (`omnipointer-<version>-py3-none-any.whl`, for Linux and the 
 **Windows 10 / 11**: download **`OmniPointer-Windows.msi`** from the website and open it. It installs OmniPointer for your user only (no administrator needed) into `%LOCALAPPDATA%\Programs\OmniPointer`, with Start menu and desktop shortcuts. If Windows says *"Windows protected your PC"*, choose **More info → Run anyway**: the installer isn't signed with a paid certificate. To install or update from PowerShell instead:
 
 ```powershell
-irm https://nileshagarwal.github.io/OmniPointer/downloads/install-windows.ps1 | iex
+irm https://omnipointer.mlife.ai/downloads/install-windows.ps1 | iex
 ```
 
 It checks the download against the website's checksum, closes OmniPointer if it's running, installs the MSI and opens OmniPointer again, which picks up where it left off (Host or Join). It also replaces installs made by its versions before 0.3.0.
@@ -82,7 +82,7 @@ It checks the download against the website's checksum, closes OmniPointer if it'
 Intel Macs, and the command line on any Mac (needs Python 3.10+):
 
 ```bash
-curl -fsSL https://nileshagarwal.github.io/OmniPointer/downloads/install-macos.sh | bash
+curl -fsSL https://omnipointer.mlife.ai/downloads/install-macos.sh | bash
 ```
 
 This installs to `~/.omnipointer` and links the `omnipointer` command into `/usr/local/bin`, or into `~/.local/bin`, which it adds to your PATH in `~/.zprofile` (or your bash profile). Open a new Terminal window to use it. Started from Terminal, it's Terminal that needs the two permissions: run `omnipointer permissions` to check, and if Terminal isn't listed, add it with the **+** button. `omnipointer gui` opens the app's window.
@@ -94,7 +94,7 @@ pip install ./OmniPointer            # or: pip install website/downloads/omnipoi
 ```
 
 * **Windows**: allow OmniPointer through the firewall when asked (Private networks).
-* **Linux (X11)**: joins as a target only (it can receive input but can't share its own mouse). `pynput` is installed automatically. `curl -fsSL https://nileshagarwal.github.io/OmniPointer/downloads/install-linux.sh | bash` installs it to `~/.omnipointer` with an `omnipointer` command.
+* **Linux (X11)**: joins as a target only (it can receive input but can't share its own mouse). `pynput` is installed automatically. `curl -fsSL https://omnipointer.mlife.ai/downloads/install-linux.sh | bash` installs it to `~/.omnipointer` with an `omnipointer` command.
 
 **Android phones & tablets, Fire TV, Android TV**: add them from a computer: in the OmniPointer window, choose **Add a phone or TV…** (on the hub, or on any computer that joined it). It installs the Android app that comes with the desktop app, switches on its accessibility service and joins the device to your group, so nothing has to be typed on the device.
 * **Fire TV / Android TV**: turn on *Settings → My Fire TV → Developer options → ADB debugging*. If Developer options is missing, go to *My Fire TV → About* and select the device name 7 times. Enter the TV's IP address (*My Fire TV → About → Network*) and choose **Allow** when the TV asks *"Allow USB debugging?"*, with *Always allow* ticked. Done from the hub, that one Allow also gives the TV every keyboard key (below); from another computer, the TV asks once more, for the hub. This uses OmniPointer's own ADB client, so nothing is downloaded.
@@ -177,9 +177,10 @@ Phones can also be the **controller**: **"Use this phone as trackpad & keyboard"
 
 ## Website & releases
 
-The website lives in `website/` and is published in two places:
+The website lives in `website/` and is published in three places:
 
-* **https://nileshagarwal.github.io/OmniPointer/**, on GitHub Pages (`.github/workflows/pages.yml`, Settings → Pages → Source: *GitHub Actions*). It's rebuilt whenever a release is published or `website/`, `installers/` change on `main`: `scripts/make_site.py` adds `downloads/manifest.json` (each file's size, SHA-256 and release URL) and install scripts that download from the latest release. Its buttons download from the release too, so GitHub counts every download, and the page shows each file's count, summed over all releases (from the GitHub API, kept for 10 minutes in the browser). Release-triggered deploys run on the tag, so the `github-pages` environment allows tags `v*` as well as `main`.
+* **https://omnipointer.mlife.ai/**, on Cloudflare Pages (project `omnipointer` in the Mlife account, which has the `mlife.ai` domain). `scripts\deploy-cloudflare.ps1` uploads `website\` with the files of the last build in `website\downloads`, which this site serves itself (the repository is private, so the release's files aren't public), and install scripts baked for it. Run it again after each release.
+* **https://nileshagarwal.github.io/OmniPointer/**, on GitHub Pages, while the repository is public (`.github/workflows/pages.yml`, Settings → Pages → Source: *GitHub Actions*). It's rebuilt whenever a release is published or `website/`, `installers/` change on `main`: `scripts/make_site.py` adds `downloads/manifest.json` (each file's size, SHA-256 and release URL) and install scripts that download from the latest release. Its buttons download from the release too, so GitHub counts every download, and the page shows each file's count, summed over all releases (from the GitHub API, kept for 10 minutes in the browser). Release-triggered deploys run on the tag, so the `github-pages` environment allows tags `v*` as well as `main`.
 * A copy on the NAS at home (http://10.0.0.18/omnipointer/), which serves the files itself.
 
 ```powershell
@@ -187,6 +188,7 @@ The website lives in `website/` and is published in two places:
                            # Android .apk, wheel, install scripts, source zip, plus manifest.json (sizes + SHA-256)
 .\scripts\release.ps1      # builds the macOS app (below), publishes the GitHub release with every file, updates both websites
 .\scripts\deploy-nas.ps1   # mirrors website\ to \\10.0.0.18\web\omnipointer and adds a tile to the NAS homepage
+.\scripts\deploy-cloudflare.ps1   # uploads website\ and website\downloads to https://omnipointer.mlife.ai
 ```
 
 Bump the version in `pyproject.toml` and `omnipointer/__init__.py`, commit and push to `main`, then build and release. `release.ps1` acts as the repository's owner when `gh` is signed in to that account (`gh auth login`), and never downloads a published file, so the counts are people's downloads: the macOS build takes the Android app from a temporary draft release, the `.dmg` comes back as a workflow artifact, and the release is published once, with all its files (not the install scripts, which each website bakes for itself).
