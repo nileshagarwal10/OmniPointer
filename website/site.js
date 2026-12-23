@@ -3,6 +3,9 @@
   const base = location.href.replace(/[#?].*$/, "").replace(/\/(index\.html)?$/, "");
   document.querySelectorAll(".base").forEach((e) => (e.textContent = base));
 
+  const desk = document.querySelector(".desk");
+  if (desk) tourScreens(desk);
+
   const ua = navigator.userAgent;
   const os = /Android|AFT|Silk/i.test(ua) ? "android" : /Mac/i.test(ua) && !/iPhone|iPad/.test(ua) ? "macos"
     : /Win/i.test(ua) ? "windows" : /Linux|X11/i.test(ua) ? "linux" : null;
@@ -47,3 +50,99 @@
     }
   }
 })();
+
+// The picture at the top: the pointer tours the screens, crossing only where they touch, and the screen it's on
+// lights up, as in the layout page. Without JavaScript, or when motion is reduced, it rests on the PC.
+function tourScreens(desk) {
+  const scr = {};
+  for (const name of ["mac", "pc", "phone", "tv"]) scr[name] = desk.querySelector(`.scr.${name}`);
+  const pointer = desk.querySelectorAll(".cursor, .clipchip");
+  // Where it goes: the screen, x and y as fractions of that screen, and how long it rests there (0: it passes by).
+  const route = [["pc", .42, .45, 900], ["phone", .45, .55, 1300], ["mac", .5, .5, 1300],
+                 ["pc", .2, .72, 0], ["tv", .42, .45, 1300]];
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const t0 = performance.now();
+  let trips = [], boxes = [], cycle = 1, lit = "pc", frame = 0, visible = true, running = false;
+
+  function plan() {   // the route in pixels, as trips from one resting place to the next
+    boxes = Object.entries(scr).map(([name, e]) =>
+      [name, e.offsetLeft, e.offsetTop, e.offsetLeft + e.offsetWidth, e.offsetTop + e.offsetHeight]);
+    const stops = route.map(([name, fx, fy, rest]) => {
+      const e = scr[name];
+      return { x: e.offsetLeft + fx * e.offsetWidth, y: e.offsetTop + fy * e.offsetHeight, rest };
+    });
+    trips = [];
+    let path = [stops[0]];
+    for (let i = 1; i <= stops.length; i++) {
+      const p = stops[i % stops.length];
+      path.push(p);
+      if (!p.rest) continue;
+      let len = 0;
+      for (let k = 1; k < path.length; k++) len += Math.hypot(path[k].x - path[k - 1].x, path[k].y - path[k - 1].y);
+      trips.push({ path, len, wait: path[0].rest, ms: 250 + 1.6 * len });
+      path = [p];
+    }
+    cycle = trips.reduce((sum, t) => sum + t.wait + t.ms, 0);
+  }
+
+  function at(now) {   // where the pointer is at this moment
+    let t = (now - t0) % cycle;
+    for (const { path, len, wait, ms } of trips) {
+      if (t < wait + ms) {
+        const u = Math.max(0, t - wait) / ms;
+        let s = len * (u < .5 ? 4 * u ** 3 : 1 - (2 - 2 * u) ** 3 / 2);   // speeds up, then slows down
+        for (let k = 1; k < path.length; k++) {
+          const a = path[k - 1], b = path[k], d = Math.hypot(b.x - a.x, b.y - a.y);
+          if (s <= d || k === path.length - 1) {
+            const f = d ? Math.min(s / d, 1) : 1;
+            return [a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f];
+          }
+          s -= d;
+        }
+      }
+      t -= wait + ms;
+    }
+    return [trips[0].path[0].x, trips[0].path[0].y];
+  }
+
+  function light(name) {
+    if (name === lit) return;
+    scr[lit].classList.remove("active");
+    scr[name].classList.add("active");
+    lit = name;
+  }
+
+  function step(now) {
+    frame = 0;
+    if (!running) return;
+    const [x, y] = at(now);
+    for (const e of pointer) e.style.transform = `translate(${x}px, ${y}px)`;
+    const box = boxes.find(([, l, t, r, b]) => x >= l && x <= r && y >= t && y <= b);
+    if (box) light(box[0]);   // between two screens, the one it left stays lit
+    if (visible) frame = requestAnimationFrame(step);
+  }
+
+  function start() {
+    running = true;
+    desk.classList.add("tour");
+    plan();
+    if (!frame) step(performance.now());
+  }
+
+  function stop() {
+    running = false;
+    cancelAnimationFrame(frame);
+    frame = 0;
+    desk.classList.remove("tour");
+    for (const e of pointer) e.style.transform = "";
+    light("pc");
+  }
+
+  new ResizeObserver(() => running && plan()).observe(desk);
+  new IntersectionObserver(([entry]) => {   // no work while the picture is scrolled out of view
+    visible = entry.isIntersecting;
+    if (visible && running && !frame) frame = requestAnimationFrame(step);
+  }).observe(desk);
+  still.addEventListener("change", () => (still.matches ? stop() : start()));
+  if (!still.matches) start();
+}
