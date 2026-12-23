@@ -7,6 +7,8 @@
     $ErrorActionPreference = "Stop"
     $ProgressPreference = "SilentlyContinue"
     $base = if ($env:OMP_BASE) { $env:OMP_BASE } else { "__BASE_URL__" }
+    # Where the downloads are: next to this script on the NAS, or the GitHub release for the public site.
+    $files = if ($env:OMP_BASE) { "$env:OMP_BASE/downloads" } else { "__FILES_URL__" }
     $dest = Join-Path $env:LOCALAPPDATA "Programs\OmniPointer"
     $exe = Join-Path $dest "OmniPointer.exe"
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ("omp-" + [guid]::NewGuid().ToString("N"))
@@ -21,7 +23,7 @@
         } catch {
             return $true   # no manifest to compare with
         }
-        return -not $entry -or (Get-FileHash $File -Algorithm SHA256).Hash -eq $entry.sha256
+        return -not $entry -or -not $entry.sha256 -or (Get-FileHash $File -Algorithm SHA256).Hash -eq $entry.sha256
     }
 
     function Close-Running {
@@ -45,7 +47,7 @@
     New-Item -ItemType Directory -Force $tmp | Out-Null
     try {
         Write-Host "Downloading OmniPointer..."
-        Invoke-WebRequest "$base/downloads/OmniPointer-Windows.msi" -OutFile $msi -UseBasicParsing
+        Invoke-WebRequest "$files/OmniPointer-Windows.msi" -OutFile $msi -UseBasicParsing
         if (-not (Test-Download $msi)) {
             Write-Host ""
             Write-Host "The download is incomplete or damaged, so nothing was changed. Please run the command again." -ForegroundColor Yellow
@@ -65,7 +67,7 @@
         if ($p.ExitCode -notin 0, 3010) {
             Write-Host ""
             Write-Host "Windows Installer stopped with code $($p.ExitCode). Run the downloaded installer instead:" -ForegroundColor Yellow
-            Write-Host "  $base/downloads/OmniPointer-Windows.msi"
+            Write-Host "  $files/OmniPointer-Windows.msi"
             return
         }
     } finally {

@@ -1,9 +1,24 @@
 # OmniPointer
 
+[![Website](https://img.shields.io/badge/website-download-3b82f6)](https://nileshagarwal.github.io/OmniPointer/)
+[![Latest release](https://img.shields.io/github/v/release/nileshagarwal/OmniPointer)](https://github.com/nileshagarwal/OmniPointer/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/total)](https://github.com/nileshagarwal/OmniPointer/releases)
+
 Use **one mouse, keyboard and clipboard across all your devices over Wi-Fi**: Windows, macOS, Linux, Android phones/tablets, and Fire TV / Android TV.
 It works like Mouse Without Borders, but across platforms. Move the pointer past the edge of one screen and it appears on the next device. The keyboard and the clipboard follow the pointer, so you copy on one device and paste on the next, and you can send files to any device.
 
-**Download** from the website, http://10.0.0.18/omnipointer/ (on the home network), or from the [latest release](https://github.com/nileshagarwal10/OmniPointer/releases/latest): `OmniPointer-Windows.msi` for Windows, `OmniPointer-macOS.dmg` for Apple Silicon Macs, and `OmniPointer-Android.apk` for phones and TVs (the desktop apps include it). Then see [Install](#install) and [Use](#use).
+**Download** from the website, **https://nileshagarwal.github.io/OmniPointer/**, or from the [latest release](https://github.com/nileshagarwal/OmniPointer/releases/latest), then see [Install](#install) and [Use](#use):
+
+| Download | For | Downloads |
+|---|---|---|
+| [OmniPointer-Windows.msi](https://github.com/nileshagarwal/OmniPointer/releases/latest/download/OmniPointer-Windows.msi) | Windows 10 / 11 (x64): the installer | ![](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/OmniPointer-Windows.msi?displayAssetName=false&label=) |
+| [OmniPointer-Windows-x64-portable.zip](https://github.com/nileshagarwal/OmniPointer/releases/latest/download/OmniPointer-Windows-x64-portable.zip) | Windows, portable: unzip and run | ![](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/OmniPointer-Windows-x64-portable.zip?displayAssetName=false&label=) |
+| [OmniPointer-Windows-x64.exe](https://github.com/nileshagarwal/OmniPointer/releases/latest/download/OmniPointer-Windows-x64.exe) | Windows, single-file command line | ![](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/OmniPointer-Windows-x64.exe?displayAssetName=false&label=) |
+| [OmniPointer-macOS.dmg](https://github.com/nileshagarwal/OmniPointer/releases/latest/download/OmniPointer-macOS.dmg) | macOS 11+ on Apple Silicon | ![](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/OmniPointer-macOS.dmg?displayAssetName=false&label=) |
+| [OmniPointer-Android.apk](https://github.com/nileshagarwal/OmniPointer/releases/latest/download/OmniPointer-Android.apk) | Android 8+ phones and tablets, Fire TV, Android TV (the desktop apps include it) | ![](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/OmniPointer-Android.apk?displayAssetName=false&label=) |
+| [OmniPointer-source.zip](https://github.com/nileshagarwal/OmniPointer/releases/latest/download/OmniPointer-source.zip) | The source code | ![](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/OmniPointer-source.zip?displayAssetName=false&label=) |
+
+The Python package (`omnipointer-<version>-py3-none-any.whl`, for Linux and the command line) is on the website and the release page. The counts are GitHub's, for all releases: the website's buttons and the install commands below download from the release too, so every download is counted, and the website shows the same numbers.
 
 ![The layout page: drag the screens into place, see where the pointer is, and drop files on a screen to send them](website/layout.png)
 
@@ -54,7 +69,7 @@ It works like Mouse Without Borders, but across platforms. Move the pointer past
 **Windows 10 / 11**: download **`OmniPointer-Windows.msi`** from the website and open it. It installs OmniPointer for your user only (no administrator needed) into `%LOCALAPPDATA%\Programs\OmniPointer`, with Start menu and desktop shortcuts. If Windows says *"Windows protected your PC"*, choose **More info → Run anyway**: the installer isn't signed with a paid certificate. To install or update from PowerShell instead:
 
 ```powershell
-irm http://10.0.0.18/omnipointer/downloads/install-windows.ps1 | iex
+irm https://nileshagarwal.github.io/OmniPointer/downloads/install-windows.ps1 | iex
 ```
 
 It checks the download against the website's checksum, closes OmniPointer if it's running, installs the MSI and opens OmniPointer again, which picks up where it left off (Host or Join). It also replaces installs made by its versions before 0.3.0.
@@ -67,7 +82,7 @@ It checks the download against the website's checksum, closes OmniPointer if it'
 Intel Macs, and the command line on any Mac (needs Python 3.10+):
 
 ```bash
-curl -fsSL http://10.0.0.18/omnipointer/downloads/install-macos.sh | bash
+curl -fsSL https://nileshagarwal.github.io/OmniPointer/downloads/install-macos.sh | bash
 ```
 
 This installs to `~/.omnipointer` and links the `omnipointer` command into `/usr/local/bin`, or into `~/.local/bin`, which it adds to your PATH in `~/.zprofile` (or your bash profile). Open a new Terminal window to use it. Started from Terminal, it's Terminal that needs the two permissions: run `omnipointer permissions` to check, and if Terminal isn't listed, add it with the **+** button. `omnipointer gui` opens the app's window.
@@ -79,14 +94,14 @@ pip install ./OmniPointer            # or: pip install website/downloads/omnipoi
 ```
 
 * **Windows**: allow OmniPointer through the firewall when asked (Private networks).
-* **Linux (X11)**: joins as a target only (it can receive input but can't share its own mouse). `pynput` is installed automatically.
+* **Linux (X11)**: joins as a target only (it can receive input but can't share its own mouse). `pynput` is installed automatically. `curl -fsSL https://nileshagarwal.github.io/OmniPointer/downloads/install-linux.sh | bash` installs it to `~/.omnipointer` with an `omnipointer` command.
 
 **Android phones & tablets, Fire TV, Android TV**: add them from a computer: in the OmniPointer window, choose **Add a phone or TV…** (on the hub, or on any computer that joined it). It installs the Android app that comes with the desktop app, switches on its accessibility service and joins the device to your group, so nothing has to be typed on the device.
 * **Fire TV / Android TV**: turn on *Settings → My Fire TV → Developer options → ADB debugging*. If Developer options is missing, go to *My Fire TV → About* and select the device name 7 times. Enter the TV's IP address (*My Fire TV → About → Network*) and choose **Allow** when the TV asks *"Allow USB debugging?"*, with *Always allow* ticked. Done from the hub, that one Allow also gives the TV every keyboard key (below); from another computer, the TV asks once more, for the hub. This uses OmniPointer's own ADB client, so nothing is downloaded.
 * **Phone or tablet**: turn on Developer options (*Settings → About phone → Software information → tap Build number 7 times*). Then either turn on *Wireless debugging* (Android 11+, same Wi-Fi), tap *Pair device with pairing code* and enter the pairing address and code it shows, plus the address at the top of the Wireless debugging screen; or turn on *USB debugging* and use a cable. For phones, OmniPointer downloads Google's `adb` tool once, from Google: its license doesn't allow shipping it inside other apps.
 * Fire OS can only switch on another app's accessibility service over ADB, which is why the TV needs ADB debugging. With the `WRITE_SECURE_SETTINGS` permission granted during setup, the app turns its service back on after reboots and updates.
 
-Or set up by hand: download `OmniPointer-Android.apk` from the website, open the app, enter the Group ID, tap **Connect**, then **Enable cursor & input** and turn on the *OmniPointer* accessibility service. From a Windows PC without the desktop app, `irm http://10.0.0.18/omnipointer/downloads/setup-android.ps1 | iex` installs the Android app over ADB and switches it on; then enter the Group ID on the device.
+Or set up by hand: download `OmniPointer-Android.apk` from the website, open the app, enter the Group ID, tap **Connect**, then **Enable cursor & input** and turn on the *OmniPointer* accessibility service. From a Windows PC without the desktop app, `irm https://nileshagarwal.github.io/OmniPointer/downloads/setup-android.ps1 | iex` installs the Android app over ADB and switches it on; then enter the Group ID on the device.
 * If **Play Protect** says *"App blocked to protect your device"*, it's because Play Protect blocks sideloaded apps that use Accessibility. Use **Add a phone or TV**, or temporarily turn off *Play Store → Play Protect → ⚙ → Scan apps with Play Protect* while you install.
 * On **Android 13+**, go to *App info → ⋮ → Allow restricted settings* before enabling the accessibility service. The app has a button for this. Setting up from a computer makes this step unnecessary.
 * **Full keyboard on Fire TV / Android TV.** Before Android 13, an accessibility service can't press arrow keys, OK or Back in other apps, so at first the keyboard only types into text boxes. **Add a phone or TV** turns on every key. Otherwise select **Enable all keyboard keys** in the app, or **Enable all keys** on the TV's card in the layout page. The TV asks *"Allow USB debugging?"*. Tick *Always allow* and choose OK. A small helper then runs through the TV's ADB debugging, the way scrcpy does, so every key works like a USB keyboard: arrows, Enter = OK, Esc = Back, Menu, and typing anywhere. The mouse wheel also scrolls for real. ADB debugging must stay on.
@@ -162,18 +177,23 @@ Phones can also be the **controller**: **"Use this phone as trackpad & keyboard"
 
 ## Website & releases
 
-The download site lives in `website/`, and the NAS copy is at **http://10.0.0.18/omnipointer/**.
+The website lives in `website/` and is published in two places:
+
+* **https://nileshagarwal.github.io/OmniPointer/**, on GitHub Pages (`.github/workflows/pages.yml`, Settings → Pages → Source: *GitHub Actions*). It's rebuilt whenever a release is published or `website/`, `installers/` change on `main`: `scripts/make_site.py` adds `downloads/manifest.json` (each file's size, SHA-256 and release URL) and install scripts that download from the latest release. Its buttons download from the release too, so GitHub counts every download, and the page shows each file's count, summed over all releases (from the GitHub API, kept for 10 minutes in the browser). Release-triggered deploys run on the tag, so the `github-pages` environment allows tags `v*` as well as `main`.
+* A copy on the NAS at home (http://10.0.0.18/omnipointer/), which serves the files itself.
 
 ```powershell
 .\scripts\build.ps1        # builds into website\downloads: the Windows app (.msi, portable .zip, single-file .exe),
                            # Android .apk, wheel, install scripts, source zip, plus manifest.json (sizes + SHA-256)
-.\scripts\release.ps1      # GitHub release with those files; waits for the macOS app (below), adds it, deploys the site
+.\scripts\release.ps1      # builds the macOS app (below), publishes the GitHub release with every file, updates both websites
 .\scripts\deploy-nas.ps1   # mirrors website\ to \\10.0.0.18\web\omnipointer and adds a tile to the NAS homepage
 ```
 
-`build.ps1 -BaseUrl <url>` changes the URL baked into the install scripts. Building the APK needs JDK 17 and the Android SDK, and the app needs `pip install pyinstaller` (`packaging\windows.spec`). The MSI is made with the WiX Toolset v3, which `build.ps1` downloads the first time (`packaging\windows\OmniPointer.wxs`; `scripts\make_wxs_files.py` lists the app's files with stable component IDs). The APK is built first because the desktop app ships it.
+Bump the version in `pyproject.toml` and `omnipointer/__init__.py`, commit and push to `main`, then build and release. `release.ps1` acts as the repository's owner when `gh` is signed in to that account (`gh auth login`), and never downloads a published file, so the counts are people's downloads: the macOS build takes the Android app from a temporary draft release, the `.dmg` comes back as a workflow artifact, and the release is published once, with all its files (not the install scripts, which each website bakes for itself).
 
-The macOS app is built on a Mac by GitHub Actions (`.github/workflows/macos.yml`, `packaging/macos.spec`) when a release is published: it smoke-tests the app, makes `OmniPointer-macOS.dmg` and attaches it to the release. It signs the app with a self-made certificate kept in the repository secrets `MACOS_CERT_P12` / `MACOS_CERT_PASSWORD`, so that macOS keeps the app's permissions across updates (an ad hoc signature changes with every build). Run it by hand from the Actions tab to try a branch. Icons and installer pictures come from `scripts\make_icons.py`.
+`build.ps1 -BaseUrl <url>` changes the URL baked into the NAS copy's install scripts. Building the APK needs JDK 17 and the Android SDK, and the app needs `pip install pyinstaller` (`packaging\windows.spec`). The MSI is made with the WiX Toolset v3, which `build.ps1` downloads the first time (`packaging\windows\OmniPointer.wxs`; `scripts\make_wxs_files.py` lists the app's files with stable component IDs). The APK is built first because the desktop app ships it.
+
+The macOS app is built on a Mac by GitHub Actions (`.github/workflows/macos.yml`, `packaging/macos.spec`), which `release.ps1` runs: it smoke-tests the app and makes `OmniPointer-macOS.dmg`. It signs the app with a self-made certificate kept in the repository secrets `MACOS_CERT_P12` / `MACOS_CERT_PASSWORD`, so that macOS keeps the app's permissions across updates (an ad hoc signature changes with every build). Run it by hand from the Actions tab to try a branch, giving it a release (or draft) to take the Android app from. Icons and installer pictures come from `scripts\make_icons.py`.
 
 ## Logs
 

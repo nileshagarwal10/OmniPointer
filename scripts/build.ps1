@@ -2,11 +2,17 @@
 .SYNOPSIS
   Builds every OmniPointer download into website\downloads and writes manifest.json.
   (The macOS app is built on a Mac by GitHub Actions: see scripts\release.ps1.)
+.PARAMETER BaseUrl
+  Where this copy of the website is served (the NAS). The install scripts in website\downloads point there.
+  The public site on GitHub Pages bakes its own copies of the scripts (scripts\make_site.py).
+.PARAMETER SiteUrl
+  The public website, shown by Windows as the app's support link.
 .EXAMPLE
   .\scripts\build.ps1 -BaseUrl http://10.0.0.18/omnipointer
 #>
 param(
     [string]$BaseUrl = "http://10.0.0.18/omnipointer",
+    [string]$SiteUrl = "https://nileshagarwal.github.io/OmniPointer/",
     [switch]$SkipAndroid,
     [switch]$SkipExe,
     [switch]$SkipMsi
@@ -81,7 +87,7 @@ if (-not $SkipExe) {
         $icons = "$root\packaging\icons"
         & "$wix\candle.exe" -nologo -arch x64 -ext WixUIExtension -out "$work\wixobj\" `
             "-dVersion=$version" "-dAppDir=$app" "-dIcon=$icons\OmniPointer.ico" "-dBanner=$icons\banner.bmp" `
-            "-dDialog=$icons\dialog.bmp" "-dUrl=$BaseUrl" "$root\packaging\windows\OmniPointer.wxs" "$work\Files.wxs"
+            "-dDialog=$icons\dialog.bmp" "-dUrl=$SiteUrl" "$root\packaging\windows\OmniPointer.wxs" "$work\Files.wxs"
         if ($LASTEXITCODE) { throw "candle failed" }
         # ICE38/ICE91: files of a per-user app are keyed by the files themselves, which is fine for its own folder.
         & "$wix\light.exe" -nologo -ext WixUIExtension -cultures:en-us -sice:ICE38 -sice:ICE91 -spdb `
@@ -90,14 +96,14 @@ if (-not $SkipExe) {
     }
 }
 
-# 4. Install scripts (LF line endings, base URL + wheel name baked in)
+# 4. Install scripts (LF line endings for the shell scripts; site URL, download folder and wheel name baked in)
+$bake = { param($text) $text.Replace("__BASE_URL__", $BaseUrl).Replace("__FILES_URL__", "$BaseUrl/downloads").Replace("__WHEEL__", $wheel) }
 foreach ($s in "install-macos.sh", "install-linux.sh") {
-    $text = (Get-Content "installers\$s" -Raw).Replace("__BASE_URL__", $BaseUrl).Replace("__WHEEL__", $wheel) -replace "`r`n", "`n"
+    $text = (& $bake (Get-Content "installers\$s" -Raw)) -replace "`r`n", "`n"
     [IO.File]::WriteAllText("$out\$s", $text, (New-Object Text.UTF8Encoding $false))
 }
 foreach ($s in "install-windows.ps1", "setup-android.ps1") {
-    $ps = (Get-Content "installers\$s" -Raw).Replace("__BASE_URL__", $BaseUrl)
-    [IO.File]::WriteAllText("$out\$s", $ps, (New-Object Text.UTF8Encoding $false))
+    [IO.File]::WriteAllText("$out\$s", (& $bake (Get-Content "installers\$s" -Raw)), (New-Object Text.UTF8Encoding $false))
 }
 
 # 5. Source archive of the committed tree (falls back to the working tree)

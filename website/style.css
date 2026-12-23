@@ -110,5 +110,6 @@ details.mini { background:transparent; padding:8px 0 0; border:none; margin:10px
 .feat .card p { font-size:.93rem; color:#c5d0e6; }
 
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior:auto; } .link::after { animation:none; } }
+@media (max-width: 1000px) { .links a { margin-left:14px; font-size:.9rem; } }
 @media (max-width: 860px) { .hero { grid-template-columns:1fr; padding-top:50px; } .links { display:none; } .desk { height:300px; }
                             .spot { grid-template-columns:1fr; padding:20px; } }

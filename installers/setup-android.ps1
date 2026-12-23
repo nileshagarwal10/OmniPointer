@@ -8,6 +8,8 @@
     $ErrorActionPreference = "Stop"
     $ProgressPreference = "SilentlyContinue"
     $base = if ($env:OMP_BASE) { $env:OMP_BASE } else { "__BASE_URL__" }
+    # Where the downloads are: next to this script on the NAS, or the GitHub release for the public site.
+    $files = if ($env:OMP_BASE) { "$env:OMP_BASE/downloads" } else { "__FILES_URL__" }
     $pkg = "com.omnipointer.app"
     $service = "$pkg/$pkg.OmniAccessibilityService"
 
@@ -82,7 +84,7 @@
 
     $apk = Join-Path ([IO.Path]::GetTempPath()) "OmniPointer-Android.apk"
     Write-Host "Downloading the OmniPointer app..."
-    Invoke-WebRequest "$base/downloads/OmniPointer-Android.apk" -OutFile $apk -UseBasicParsing
+    Invoke-WebRequest "$files/OmniPointer-Android.apk" -OutFile $apk -UseBasicParsing
     Write-Host "Installing it on the device..."
     $out = Invoke-Adb -s $serial install -r $apk
     if ($out -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE') {

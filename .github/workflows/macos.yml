@@ -1,15 +1,14 @@
-# Builds OmniPointer.app on a Mac (Apple Silicon), packs it into OmniPointer-macOS.dmg and attaches it to the
-# release. Runs when a release is published; or by hand: Actions → macOS app → Run workflow (any branch), naming
-# the release whose Android app goes inside, and whether to attach the result to it.
+# Builds OmniPointer.app on a Mac (Apple Silicon) and packs it into OmniPointer-macOS.dmg (a workflow artifact).
+# scripts\release.ps1 runs it before publishing a release: it puts the Android app that goes inside on a
+# temporary draft release, runs this, and publishes the release with the .dmg, so none of the public files
+# is downloaded by the build (GitHub counts every download). By hand: Actions → macOS app → Run workflow.
 name: macOS app
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release to take OmniPointer-Android.apk from (and attach the .dmg to), e.g. v0.3.0"
+        description: "Release (or draft) to take OmniPointer-Android.apk from, e.g. v0.3.2"
         required: true
       upload:
         description: "Attach the .dmg to that release"
@@ -24,8 +23,8 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 40
     env:
-      TAG: ${{ github.event.release.tag_name || inputs.tag }}
-      UPLOAD: ${{ github.event_name == 'release' || inputs.upload }}
+      TAG: ${{ inputs.tag }}
+      UPLOAD: ${{ inputs.upload }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
@@ -85,7 +84,8 @@ jobs:
       - name: Build OmniPointer.app
         run: |
           set -euo pipefail
-          export OMP_VERSION="${TAG#v}" OMP_APK="$RUNNER_TEMP/OmniPointer-Android.apk"
+          export OMP_VERSION="$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          export OMP_APK="$RUNNER_TEMP/OmniPointer-Android.apk"
           pyinstaller --noconfirm --clean packaging/macos.spec
           codesign --verify --deep --strict --verbose=2 dist/OmniPointer.app
           codesign -dvv dist/OmniPointer.app 2>&1 | grep -E "^(Identifier|Authority|Signature)"

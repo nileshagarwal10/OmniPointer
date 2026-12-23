@@ -20,8 +20,10 @@
     for (const f of manifest.files) files[f.name] = f;
     const wheel = manifest.files.find((f) => f.name.endsWith(".whl"));
     if (wheel) files.wheel = wheel;
-    document.getElementById("version-pill").textContent = `v${manifest.version}`;
-    document.getElementById("footer-version").textContent = manifest.version;
+    if (manifest.version) {
+      document.getElementById("version-pill").textContent = `v${manifest.version}`;
+      document.getElementById("footer-version").textContent = manifest.version;
+    }
     document.getElementById("built").textContent = `Built ${new Date(manifest.built).toLocaleString()}`;
     document.getElementById("sums").textContent = manifest.files.map((f) => `${f.sha256}  ${f.name}`).join("\n");
   } else {
@@ -30,13 +32,27 @@
 
   document.querySelectorAll("[data-file]").forEach((a) => {
     const f = files[a.dataset.file];
-    if (f) a.href = `downloads/${encodeURIComponent(f.name)}`;
+    if (f) a.href = f.url || `downloads/${encodeURIComponent(f.name)}`;
     else if (manifest) { a.classList.add("disabled"); a.textContent += " (not available)"; }
   });
   document.querySelectorAll("[data-meta]").forEach((p) => {
     const f = files[p.dataset.meta];
     if (f) p.textContent = `${f.name} · ${human(f.size)}`;
   });
+
+  // On the public website the buttons download from the GitHub release, which counts every download.
+  if (manifest && manifest.repo && manifest.files.some((f) => f.url)) {
+    downloadCounts(manifest.repo).then((counts) => {
+      const many = (n) => `${n.toLocaleString("en-US")} download${n === 1 ? "" : "s"}`;
+      document.querySelectorAll("[data-meta]").forEach((p) => {
+        const f = files[p.dataset.meta];
+        if (f && f.url && p.dataset.meta in counts) p.textContent += ` · ${many(counts[p.dataset.meta])}`;
+      });
+      const total = Object.values(counts).reduce((a, b) => a + b, 0);
+      const el = document.getElementById("downloads-total");
+      if (el) { el.textContent = ` · ${many(total)}`; el.title = "Downloads of every release, as counted by GitHub"; }
+    }, () => { /* GitHub unreachable or rate-limited: no counts */ });
+  }
 
   if (os) {
     const card = document.querySelector(`.dl[data-os="${os}"]`);
@@ -50,6 +66,27 @@
     }
   }
 })();
+
+// Downloads of each file, summed over every release (the wheel's name changes with the version). GitHub answers 60
+// requests an hour per visitor without signing in, so the answer is kept for 10 minutes.
+async function downloadCounts(repo) {
+  const key = `omnipointer-downloads:${repo}`;
+  try {
+    const kept = JSON.parse(localStorage.getItem(key));
+    if (kept && Date.now() - kept.at < 600000) return kept.counts;
+  } catch { /* no storage */ }
+  const r = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=100`);
+  if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
+  const counts = {};
+  for (const release of await r.json()) {
+    for (const a of release.assets || []) {
+      const name = a.name.endsWith(".whl") ? "wheel" : a.name;
+      counts[name] = (counts[name] || 0) + a.download_count;
+    }
+  }
+  try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), counts })); } catch { /* no storage */ }
+  return counts;
+}
 
 // The picture at the top: the pointer tours the screens, crossing only where they touch, and the screen it's on
 // lights up, as in the layout page. Without JavaScript, or when motion is reduced, it rests on the PC.
