@@ -105,12 +105,13 @@ class MainActivity : Activity() {
         if (!tv) {
             root.addView(Button(this).apply {
                 text = "Enable cursor & input (Accessibility)"
-                setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                setOnClickListener { askConsent() }
             })
         }
         setupHelp = label("", 15f, false, "#E6EDF3")
         root.addView(setupHelp)
-        if (!tv && android.os.Build.VERSION.SDK_INT >= 33) {
+        // Only APKs from outside an app store get Android 13's "Restricted setting"; installs from Google Play don't.
+        if (!tv && !Distribution.PLAY && android.os.Build.VERSION.SDK_INT >= 33) {
             root.addView(label("Android 13+: if the OmniPointer switch is greyed out (\"Restricted setting\"), " +
                 "open App info → ⋮ (top-right) → Allow restricted settings, then come back and enable it."))
             root.addView(Button(this).apply {
@@ -138,7 +139,21 @@ class MainActivity : Activity() {
                 "Copy & paste: copy on one device, move the pointer here, paste. Share → OmniPointer sends files to your computer; files sent here go to Download/OmniPointer.\n" +
                 "TV: after \"Enable all keyboard keys\", every key works like a USB keyboard (arrows, Enter = OK, Esc = Back, Menu)."
         ))
-        setContentView(ScrollView(this).apply { addView(root, MATCH_PARENT, WRAP_CONTENT) })
+        root.addView(Button(this).apply {
+            text = "Privacy policy"
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(PRIVACY_URL)))
+                } catch (_: android.content.ActivityNotFoundException) {
+                    android.widget.Toast.makeText(this@MainActivity, PRIVACY_URL, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        })
+        setContentView(ScrollView(this).apply {
+            addView(root, MATCH_PARENT, WRAP_CONTENT)
+            setBackgroundColor(Color.parseColor("#0D1117"))
+            padForSystemBars()
+        })
         root.gravity = Gravity.START
         OmniHub.connectIfConfigured(this)
         handleIntent(intent)
@@ -149,9 +164,27 @@ class MainActivity : Activity() {
         handleIntent(intent)
     }
 
-    /** setup-android.ps1 opens the app with enable_keys=true while the user is at the TV. */
+    /**
+     * setup-android.ps1 opens the app with enable_keys=true while the user is at the TV. The accessibility service
+     * opens it with ask_consent=true when it was turned on in Settings without the disclosure (Google Play build).
+     */
     private fun handleIntent(intent: Intent?) {
         if (tv && intent?.getBooleanExtra("enable_keys", false) == true) KeyInjector.start(this, asked = true)
+        if (intent?.getBooleanExtra(EXTRA_ASK_CONSENT, false) == true) {
+            intent.removeExtra(EXTRA_ASK_CONSENT)
+            askConsent()
+        }
+    }
+
+    /** The disclosure first; Settings → Accessibility only after the user agrees. */
+    private fun askConsent() {
+        AccessibilityConsent.ask(this) {
+            // Google Play build: declining also withdraws an earlier consent, so a running service stops
+            if (Distribution.PLAY) OmniHub.service?.disableSelf()
+            android.widget.Toast.makeText(this, "The accessibility service stays off, so your shared mouse can't " +
+                "control this device. You can still use it as a trackpad and share files.",
+                android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onResume() {
@@ -211,10 +244,18 @@ class MainActivity : Activity() {
                 "3. Enter this TV's address:  $ip\n" +
                 "4. Choose Allow when this TV asks \"Allow USB debugging?\".\n" +
                 "OmniPointer then turns itself on and joins your group, also after restarts and updates."
+        } else if (Distribution.PLAY) {
+            "Tap \"Enable cursor & input (Accessibility)\", read what the service does and agree, then turn on " +
+                "OmniPointer in the list (it may be under \"Installed apps\" or \"Downloaded apps\") and come back here."
         } else {
             "Can't switch it on (blocked or greyed out)? Set it up from your computer instead: open the OmniPointer " +
                 "app there → Add a phone or TV → Android phone or tablet, and follow the steps (Wireless " +
                 "debugging or a USB cable).\nWi-Fi address of this phone: $ip"
         }
+    }
+
+    companion object {
+        const val EXTRA_ASK_CONSENT = "ask_consent"
+        const val PRIVACY_URL = "https://omnipointer.mlife.ai/privacy.html"
     }
 }

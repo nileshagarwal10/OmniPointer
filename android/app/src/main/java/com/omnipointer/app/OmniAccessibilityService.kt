@@ -73,6 +73,15 @@ class OmniAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        // Google Play build: the service only works after the in-app disclosure (AccessibilityConsent). Turned on
+        // straight from Settings, it switches itself off again and opens the app, which shows the disclosure.
+        if (Distribution.PLAY && !Prefs.a11yConsent(this)) {
+            startActivity(Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(MainActivity.EXTRA_ASK_CONSENT, true))
+            disableSelf()
+            return
+        }
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         OmniHub.service = this
         val filter = IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) }
@@ -89,6 +98,7 @@ class OmniAccessibilityService : AccessibilityService() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (OmniHub.service !== this) return
         OmniHub.reportScreen(this)   // rotation changes the screen size the hub maps onto
     }
 

@@ -43,6 +43,9 @@ object Prefs {
     /** The TV allowed this app's ADB key once, so the full keyboard can start by itself. */
     fun adbApproved(ctx: Context) = p(ctx).getBoolean("adbApproved", false)
     fun setAdbApproved(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("adbApproved", v).apply()
+    /** The user agreed to the accessibility disclosure ([AccessibilityConsent]). */
+    fun a11yConsent(ctx: Context) = p(ctx).getBoolean("a11yConsent", false)
+    fun setA11yConsent(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("a11yConsent", v).apply()
 }
 
 /** Process-wide connection to the hub, shared by the UI, trackpad and accessibility service. */

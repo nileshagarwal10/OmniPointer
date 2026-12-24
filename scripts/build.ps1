@@ -31,13 +31,14 @@ New-Item -ItemType Directory -Force $out, $work | Out-Null
 
 # 1. Android / Fire TV APK (first: the desktop app ships it for "Add a phone or TV")
 $apk = Join-Path $work "OmniPointer-Android.apk"
-$built = "android\app\build\outputs\apk\debug\app-debug.apk"
+$built = "android\app\build\outputs\apk\full\debug\app-full-debug.apk"
 if (-not $SkipAndroid) {
     Push-Location android
     try {
         # OneDrive sync can lock incremental Kotlin outputs; always build from a clean app\build
         Remove-Item -Recurse -Force app\build -ErrorAction SilentlyContinue
-        & .\gradlew.bat assembleDebug --no-daemon -q
+        # The "full" build (TV support, setup over ADB); the Google Play build is scripts\build-play.ps1's
+        & .\gradlew.bat assembleFullDebug --no-daemon -q
         if ($LASTEXITCODE) { throw "gradle build failed" }
     } finally { Pop-Location }
 }

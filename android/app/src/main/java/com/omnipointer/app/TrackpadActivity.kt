@@ -87,6 +87,7 @@ class TrackpadActivity : Activity() {
             }
         }
         root.addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 2))
+        root.padForSystemBars()
         setContentView(root)
         send(JSONObject().put("t", "request_controller"))
     }

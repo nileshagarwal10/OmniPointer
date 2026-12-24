@@ -58,7 +58,7 @@ def bundled_apk() -> Path | None:
     here = Path(__file__).resolve().parent
     candidates = (os.environ.get("OMNIPOINTER_APK"), here / "android" / APK_NAME,
                   here.parent / "website" / "downloads" / APK_NAME,
-                  here.parent / "android" / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk")
+                  here.parent / "android" / "app" / "build" / "outputs" / "apk" / "full" / "debug" / "app-full-debug.apk")
     return next((Path(c) for c in candidates if c and Path(c).is_file()), None)
 
 
