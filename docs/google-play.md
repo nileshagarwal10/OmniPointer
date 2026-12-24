@@ -155,7 +155,7 @@ installed from somewhere else, not the website's APK. Done on 24 Dec 2026: app I
 | Advertising ID | No |
 | Data safety | Collects no data; shares no data. Devices send data only to each other, end-to-end encrypted, never to the developer or third parties |
 | Foreground services | None (the app has no foreground service) |
-| Accessibility API | Below. Play Console only asks for it once a release with the bundle is rolled out (*Save and publish*); a draft release isn't enough |
+| Accessibility API | Below. Play Console only asks for it (*Accessibility services*) once a release with the bundle is rolled out; a draft release isn't enough |
 
 **Sign in details instructions** (for Google's reviewers; the field takes 500 characters at most). Name: *Desktop
 companion app (no login)*; tick *Sign in details in this declaration provide full access to all the features*:
@@ -166,20 +166,23 @@ companion app (no login)*; tick *Sign in details in this declaration provide ful
 > Agree and turn on OmniPointer in Accessibility. 4) On the computer's layout page, put the phone next to the screen
 > and move the mouse onto it.
 
-**Accessibility API declaration:**
+**Accessibility API declaration** (*App content → Accessibility services*, saved on 24 Dec 2026):
 
-1. *Why does your app need it?* **App functionality.**
-2. *Do you collect and/or share personal or sensitive data using the accessibility capabilities?* **No.** What the
-   service reads (the focused text field, text the user copies, a small screen preview) goes only to the user's own
-   devices in their OmniPointer group, end-to-end encrypted, never to the developer or third parties, and isn't
-   stored. Under Google Play's definitions that's neither collecting nor sharing.
-3. *Core feature:* OmniPointer lets the user's own computer mouse and keyboard control this device. The service shows
-   the pointer, performs taps, swipes and scrolls (dispatchGesture) and Back, Home and Recents (global actions) where
-   the user points, types the user's keys into the focused text field, sends text the user copies with Ctrl+C to the
-   user's other devices, and takes a small screen preview for the desktop app's layout page. Every action answers
-   the user's own mouse or keyboard input; nothing is automatic.
-4. *Video:* https://www.youtube.com/watch?v=oaIQ-IkGIP0 (unlisted, 68 s with captions, on the *Anant Studio Dev*
-   YouTube channel of anantstudiodev@gmail.com; YouTube doesn't accept "Anant Studio" as a channel name).
+1. *Usage: why does your app need to use the AccessibilityServices API?* **App functionality.**
+2. *Sensitive data: do you collect and/or share any personal or sensitive user data using the AccessibilityServices
+   API?* **No.** What the service reads (the focused text field, text the user copies, a small screen preview) goes
+   only to the user's own devices in their OmniPointer group, end-to-end encrypted, never to the developer or third
+   parties, and isn't stored. Under Google Play's definitions that's neither collecting nor sharing.
+3. *Prominent disclosure video:* https://www.youtube.com/watch?v=oaIQ-IkGIP0 (unlisted, 68 s with captions, on the
+   *Anant Studio Dev* YouTube channel of anantstudiodev@gmail.com; YouTube doesn't accept "Anant Studio" as a
+   channel name), and tick *I acknowledge that my video meets the video requirements of prominent disclosure*.
+
+The form has no field for the core feature. If a reviewer asks for it: OmniPointer lets the user's own computer
+mouse and keyboard control this device. The service shows the pointer, performs taps, swipes and scrolls
+(dispatchGesture) and Back, Home and Recents (global actions) where the user points, types the user's keys into the
+focused text field, sends text the user copies with Ctrl+C to the user's other devices, and takes a small screen
+preview for the desktop app's layout page. Every action answers the user's own mouse or keyboard input; nothing is
+automatic.
 
 **The video.** The one linked above was recorded this way on an Android 15 emulator, then captioned
 (`build\play\OmniPointer-accessibility-video.mp4`); record it again when the disclosure or the setup changes. Record
@@ -202,8 +205,9 @@ An Android emulator works as well as a phone: it reaches the computer as 10.0.2.
 
 1. **Internal testing** (optional, no review wait): *Test and release → Testing → Internal testing → Create
    release*, upload `build\play\OmniPointer-<version>.aab`, add yourself as a tester and install it from the link.
-   A draft release with 8 (0.3.3) is saved there; *Save and publish* rolls it out, and Play then asks for the
-   Accessibility API declaration (answers above).
+   Release 8 (0.3.3) is rolled out there (24 Dec 2026), which is what made Play ask for the Accessibility API
+   declaration; it has no testers yet, so nobody can install it until you add some (*Testers* tab). Until Google
+   reviews the app, testers see it as "com.omnipointer.app (unreviewed)".
 2. **Closed testing** (required): create a closed track, add **at least 12 testers** (a Google Group or a list of
    emails), roll out the release, and send them the opt-in link. They must stay opted in for **14 days in a row**.
 3. After 14 days with 12 or more testers: *Dashboard → Apply for production* and answer the questions about the test.
