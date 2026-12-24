@@ -36,8 +36,9 @@ def build(repo: str, site_url: str, release: dict, out: Path) -> dict:
     downloads.mkdir()
 
     stamp = hashlib.sha256((out / "style.css").read_bytes() + (out / "site.js").read_bytes()).hexdigest()[:12]
-    page = out / "index.html"
-    page.write_text(page.read_text(encoding="utf-8").replace("__ASSET_VERSION__", stamp), encoding="utf-8")
+    for name in ("index.html", "privacy.html"):
+        page = out / name
+        page.write_text(page.read_text(encoding="utf-8").replace("__ASSET_VERSION__", stamp), encoding="utf-8")
 
     files = []
     tag = release.get("tag_name") or ""

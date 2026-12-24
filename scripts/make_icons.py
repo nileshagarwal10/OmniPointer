@@ -13,6 +13,7 @@ light tile with a thin gold edge, like the logo on the website's dark theme. Wri
   drawable/ic_launcher_background.xml, and the one-colour crest for Android 13's themed icons. And its Android TV /
   Fire TV banner, drawable-xhdpi/banner.png and drawable-xxxhdpi/banner.png
 * website/favicon-64.png, apple-touch-icon.png and favicon.svg (the NAS homepage's tile, scripts/deploy-nas.ps1)
+* packaging/play/icon-512.png and feature-graphic-1024x500.png: the Google Play store listing's icon and banner
 
 Needs Pillow. The lettering is in the website's fonts (website/fonts).
 """
@@ -194,6 +195,30 @@ def website() -> None:
                                      '</svg>\n', encoding="utf-8")
 
 
+def play_store() -> None:
+    """Google Play's store listing art: the 512 px icon (a full square: Play rounds its corners itself) and the
+    1024 x 500 feature graphic, the TV banner's black and gold with a line about the app."""
+    folder = ROOT / "packaging" / "play"
+    folder.mkdir(exist_ok=True)
+    icon(512, radius=0, edge=False).convert("RGB").save(folder / "icon-512.png", optimize=True)
+    w, h = 1024, 500
+    out = gradient((w, h), DARK).convert("RGBA")
+    gw, gh = round(w * 1.2), round(h * 2.0)
+    glow = Image.radial_gradient("L").resize((gw, gh)).point(lambda v: max(0, round(46 * (1 - v / 170))))
+    gold = Image.new("RGBA", (gw, gh), GOLD + (255,))
+    gold.putalpha(glow)
+    out.alpha_composite(gold, (round(w * 0.9 - gw / 2), round(h * 0.12 - gh / 2)))
+    side = 250
+    out.alpha_composite(icon(side), (96, (h - side) // 2))
+    draw = ImageDraw.Draw(out)
+    x = 96 + side + 64
+    lockup(draw, x, 160, 52, 19)
+    line = font("sans", 27, 500)
+    for i, text in enumerate(("One mouse and keyboard for", "your computers, phone and tablet")):
+        draw.text((x, 332 + i * 40), text, font=line, fill=(207, 207, 207), anchor="ls")
+    out.convert("RGB").save(folder / "feature-graphic-1024x500.png", optimize=True)
+
+
 def main():
     assets = ROOT / "omnipointer" / "assets"
     for size in (16, 32, 48, 64, 128):
@@ -209,7 +234,8 @@ def main():
     for scale in (1, 2):
         tv_banner(scale)
     website()
-    print("icons written to", assets, ICONS, RES, "and", WEB)
+    play_store()
+    print("icons written to", assets, ICONS, RES, WEB, "and packaging/play")
 
 
 if __name__ == "__main__":

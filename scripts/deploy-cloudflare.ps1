@@ -47,7 +47,7 @@ foreach ($s in $scripts) {
 
 # Cache-bust CSS/JS, and serve the install scripts as text, so a browser shows them instead of saving them
 $stamp = ((Get-FileHash "$site\style.css").Hash + (Get-FileHash "$site\site.js").Hash).Substring(0, 12).ToLower()
-foreach ($p in "index.html", "404.html") {
+foreach ($p in "index.html", "404.html", "privacy.html") {
     $page = (Get-Content "$site\$p" -Raw -Encoding utf8).Replace("__ASSET_VERSION__", $stamp)
     [IO.File]::WriteAllText("$site\$p", $page, (New-Object Text.UTF8Encoding $false))
 }

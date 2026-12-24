@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy policy · OmniPointer</title>
+  <meta name="description" content="OmniPointer's privacy policy: no account, no servers, and nothing collected. Your devices talk only to each other, encrypted.">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0b0b" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://omnipointer.mlife.ai/privacy.html">
+  <link rel="icon" href="favicon-64.png" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css?v=__ASSET_VERSION__">
+</head>
+<body>
+  <nav class="nav">
+    <a class="logo" href="./" aria-label="OmniPointer home"><img src="crest-160.webp" alt="" width="36" height="42"><span class="lockup"><span class="wordmark">OmniPointer</span><span class="tagline">Manage devices</span></span></a>
+    <div class="links">
+      <a href="./#download">Download</a>
+      <a href="./#faq">FAQ</a>
+    </div>
+  </nav>
+
+  <main class="section policy">
+    <p class="kicker">OmniPointer</p>
+    <h1>Privacy policy</h1>
+    <p class="updated">Last updated: December 24, 2026</p>
+    <p>OmniPointer lets one mouse and keyboard, the clipboard and files move between your own computers, phones, tablets and TVs. It's made by Anant Studio and is part of <a href="https://mlife.ai/">MLife</a>. This policy covers the OmniPointer apps for Windows, macOS, Linux and Android (from this website and from Google Play) and this website.</p>
+
+    <h2>The short version</h2>
+    <ul>
+      <li>OmniPointer has no account and no servers. We don't collect, receive, store, sell or share any of your data.</li>
+      <li>Your devices talk only to each other, directly over your network, and everything they send is encrypted.</li>
+      <li>On Android, the accessibility service is used only to carry out the input you send from your own devices, and only after you agree to it in the app.</li>
+    </ul>
+
+    <h2>How your devices talk to each other</h2>
+    <p>One of your computers runs the hub. Your other devices join it with your <b>Group ID</b>, which the hub shows and which you enter on each device. Only devices that know the Group ID can join, send input or read what the others send: every connection is encrypted with AES-256-GCM, using keys derived from the Group ID. To find the hub, devices send a short message on your local network that contains a tag derived from the Group ID, not the Group ID itself. None of this goes through us.</p>
+
+    <h2>What the Android app accesses</h2>
+    <p>On Android, OmniPointer uses Android's AccessibilityService API, because Android has no other way to let a mouse and keyboard from another computer control the device. Before it asks you to turn the service on, the app explains what it does and asks you to agree. With the service turned on, OmniPointer:</p>
+    <ul>
+      <li>shows a pointer, and taps, swipes, scrolls and presses Back, Home or Recents where you point;</li>
+      <li>types the keys you press into the text field that has focus, reading that field's text and selection so that it can edit them;</li>
+      <li>when you press Ctrl+C and clipboard sharing is on, sends the selected text to your other devices so you can paste it there (never from password fields);</li>
+      <li>takes a small, low-resolution picture of the screen when the layout page on your computer shows a preview of the device.</li>
+    </ul>
+    <p>It acts only on input from devices in your group, sends what it reads only to them, and doesn't store anything from your screen. You can turn the service off at any time in <i>Settings → Accessibility → OmniPointer</i>. The version from Google Play doesn't work until you've agreed to this in the app.</p>
+
+    <h2>Clipboard and files</h2>
+    <ul>
+      <li><b>Clipboard.</b> When clipboard sharing is on (an option in the desktop app), text you copy on one of your devices is handed to the next one you move the pointer to. Items your device marks as sensitive, such as passwords copied from a password manager, are never shared.</li>
+      <li><b>Files.</b> Files go from one of your devices to another only when you send them, for example with <i>Share → OmniPointer</i> on Android. Received files are saved in the Downloads folder (<i>Download/OmniPointer</i> on Android).</li>
+    </ul>
+
+    <h2>What stays on your devices</h2>
+    <p>OmniPointer keeps its settings on each device: the Group ID, the hub's address if you entered one, the device's name, a random device ID, and on computers the layout of your screens. On a TV set up for the full keyboard, it also keeps a key that the TV's "Allow USB debugging?" prompt approved. Uninstalling the app removes them.</p>
+
+    <h2>Internet connections</h2>
+    <p>The apps don't contact the internet, with one exception: to set up an Android phone from a computer, the desktop app downloads Google's <code>adb</code> tool once, from Google (<code>dl.google.com</code>).</p>
+    <p>This website is hosted by Cloudflare, which processes visits to deliver the pages. It sets no cookies and uses no analytics. To show download counts, your browser asks GitHub's public API, which receives your IP address under <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>.</p>
+
+    <h2>Children</h2>
+    <p>OmniPointer isn't directed to children under 13, and it doesn't knowingly collect anyone's personal information.</p>
+
+    <h2>Changes</h2>
+    <p>If OmniPointer ever starts handling data differently, this policy changes first, with a new date at the top. The Google Play version's data safety section and accessibility declaration are updated at the same time.</p>
+
+    <h2>Contact</h2>
+    <p>Questions about privacy: <a href="mailto:anantstudiodev@gmail.com">anantstudiodev@gmail.com</a>.</p>
+  </main>
+
+  <footer class="footer">
+    <a class="footer-logo" href="./" aria-label="OmniPointer home"><img src="crest-160.webp" alt="" width="55" height="64"><span class="wordmark">OmniPointer</span><span class="tagline">Manage devices</span><span class="rule" aria-hidden="true"></span></a>
+    <div class="footer-meta">
+      <span>OmniPointer · <a href="privacy.html">Privacy</a> · Part of <a href="https://mlife.ai/">MLife · Manage life</a></span>
+    </div>
+  </footer>
+</body>
+</html>

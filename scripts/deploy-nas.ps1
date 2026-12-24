@@ -19,8 +19,10 @@ robocopy $src $dest /MIR /NFL /NDL /NJH /NP /R:2 /W:2 | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed with code $LASTEXITCODE" }
 # Cache-bust CSS/JS so browsers pick up a redeploy immediately
 $stamp = ((Get-FileHash "$src\style.css").Hash + (Get-FileHash "$src\site.js").Hash).Substring(0, 12).ToLower()
-$page = (Get-Content "$src\index.html" -Raw -Encoding utf8).Replace("__ASSET_VERSION__", $stamp)
-[IO.File]::WriteAllText((Join-Path $dest "index.html"), $page, (New-Object Text.UTF8Encoding $false))
+foreach ($name in "index.html", "privacy.html") {
+    $page = (Get-Content "$src\$name" -Raw -Encoding utf8).Replace("__ASSET_VERSION__", $stamp)
+    [IO.File]::WriteAllText((Join-Path $dest $name), $page, (New-Object Text.UTF8Encoding $false))
+}
 Write-Host "Deployed to $dest"
 
 $home_ = Join-Path $Share "index.html"
