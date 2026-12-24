@@ -128,8 +128,10 @@ declarations (Developer Program Policies, US export laws) are yours to accept.
   > Needs the free OmniPointer desktop app on a computer on the same network.
 
 - **Graphics:** app icon `packaging/play/icon-512.png`; feature graphic `packaging/play/feature-graphic-1024x500.png`
-  (both from `python scripts/make_icons.py`); **2 to 8 phone screenshots**, taken on a phone (you): the main screen,
-  the disclosure, the pointer over the home screen, the trackpad. Tablet screenshots are optional.
+  (both from `python scripts/make_icons.py`); phone screenshots `packaging/play/screenshots/` (1080 × 1920: the
+  pointer on the home screen, typing into a search box, the connected main screen, the trackpad), taken from the
+  Google Play build on an Android emulator with the demo hub below. Retake them when those screens change. Tablet
+  screenshots are optional.
 - **Category:** Tools. **Contact email:** anantstudiodev@gmail.com. **Website:** https://omnipointer.mlife.ai
 - **Privacy policy:** https://omnipointer.mlife.ai/privacy.html
 
@@ -175,15 +177,20 @@ declarations (Developer Program Policies, US export laws) are yours to accept.
 4. *Video:* a link to the recording below (an unlisted YouTube video, or a Google Drive file anyone with the link can
    view).
 
-**The video (you).** Record the phone's screen (Quick Settings → Screen record) with the computer next to it, about
-1 to 2 minutes, with captions:
+**The video (you).** Record the phone's screen (Quick Settings → Screen record), about 1 to 2 minutes, with
+captions. `python scripts/play_demo_hub.py` (from the repository folder, on a computer on the phone's Wi-Fi) plays
+step 5 for you: it acts as a hub and sends the phone a short demo (the pointer gliding in, Home, the app list opened
+and scrolled, "settings" typed into its search box, Back), so nobody has to move the computer's mouse during the
+recording. It prints the Group ID and the computer's address to enter in the app; press Enter to play the demo.
+An Android emulator works as well as a phone: it reaches the computer as 10.0.2.2, so run the demo hub with
+`--bind 127.0.0.1`, enter 10.0.2.2 as the Hub IP, and record with `adb shell screenrecord`.
 
 1. Open OmniPointer, with the Group ID entered and connected.
 2. Tap **Enable cursor & input (Accessibility)**. The disclosure appears: scroll slowly through all of it.
 3. Tap **No thanks**: the message says the service stays off. Tap the button again: the disclosure shows again.
 4. Tap **Agree**: Settings → Accessibility opens. Turn on OmniPointer and allow it.
-5. Move the mouse from the computer onto the phone: the pointer appears; click an app to open it, scroll a list,
-   type into a search field, right-click for Back.
+5. The shared mouse controls the phone: the pointer appears; a click goes Home, a drag opens the app list, the wheel
+   scrolls, keys type, a right-click goes Back (the demo hub, or a real hub with the mouse moved onto the phone).
 
 ### 4. Test, then publish
 
