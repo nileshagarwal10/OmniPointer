@@ -104,6 +104,11 @@ object OmniHub {
         }
     }
 
+    /** The accessibility service connected or went away: screens that show whether it's on redraw. */
+    fun serviceChanged() {
+        main.post { listeners.forEach { it(status, connected) } }
+    }
+
     // Messages from the hub are applied on the main thread in order; consecutive pointer
     // positions are merged so a fast mouse can never build up a backlog (the "stuck" pointer).
     private val inbox = java.util.ArrayDeque<JSONObject>()

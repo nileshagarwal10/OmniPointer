@@ -181,8 +181,8 @@ class MainActivity : Activity() {
         AccessibilityConsent.ask(this) {
             // Google Play build: declining also withdraws an earlier consent, so a running service stops
             if (Distribution.PLAY) OmniHub.service?.disableSelf()
-            android.widget.Toast.makeText(this, "The accessibility service stays off, so your shared mouse can't " +
-                "control this device. You can still use it as a trackpad and share files.",
+            // Android 12+ cuts a toast after two lines
+            android.widget.Toast.makeText(this, "Accessibility stays off; the trackpad and file sharing still work.",
                 android.widget.Toast.LENGTH_LONG).show()
         }
     }

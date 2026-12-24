@@ -89,6 +89,7 @@ class OmniAccessibilityService : AccessibilityService() {
         else registerReceiver(screenReceiver, filter)
         OmniHub.connectIfConfigured(this)
         OmniHub.reportStatus(this)
+        OmniHub.serviceChanged()
         ClipSync.watch(this)
         if (packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) KeyInjector.start(this, asked = false)
     }
@@ -118,6 +119,7 @@ class OmniAccessibilityService : AccessibilityService() {
         try { unregisterReceiver(screenReceiver) } catch (_: Exception) {}
         showCursor(false)
         OmniHub.reportStatus(this)   // "accessibility off": the hub stops sending the pointer here
+        OmniHub.serviceChanged()
     }
 
     fun handle(msg: JSONObject) {
