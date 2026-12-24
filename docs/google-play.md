@@ -84,10 +84,12 @@ moving between them means uninstalling first.
 
 ## Play Console steps
 
-### 1. Create the app (you)
+### 1. Create the app
 
-*Home → Create app*: name **OmniPointer**, default language English (United States), **App**, **Free**. The
-declarations (Developer Program Policies, US export laws) are yours to accept.
+*Home → Create app*: name **OmniPointer**, package name **com.omnipointer.app** (Play reserves it here: *Check
+availability*), default language English (United States), **App**, **Free**, and the two declarations (Developer
+Program Policies, US export laws). Leave *automatic protection* on: it only affects copies of the Google Play build
+installed from somewhere else, not the website's APK. Done on 24 Dec 2026: app ID 4975086931920093273.
 
 ### 2. Store listing
 
@@ -131,7 +133,12 @@ declarations (Developer Program Policies, US export laws) are yours to accept.
   (both from `python scripts/make_icons.py`); phone screenshots `packaging/play/screenshots/` (1080 × 1920: the
   pointer on the home screen, typing into a search box, the connected main screen, the trackpad), taken from the
   Google Play build on an Android emulator with the demo hub below. Retake them when those screens change. Tablet
-  screenshots are optional.
+  screenshots are optional. Upload them with *Open asset library → upload*, or pick them from the library one at a
+  time and *Attach to listing* to keep the screenshots in order.
+- **AI labels:** the listing's *Review* step asks whether any asset was made with AI. The icon and the feature graphic
+  are drawn from the crest, which an AI image model generated (mlife-site `brand/k-crest-tools/PROMPTS.md`), so they
+  are labeled; the screenshots aren't. Then press **Save** on the Review step: labeling the assets doesn't save the
+  listing by itself.
 - **Category:** Tools. **Contact email:** anantstudiodev@gmail.com. **Website:** https://omnipointer.mlife.ai
 - **Privacy policy:** https://omnipointer.mlife.ai/privacy.html
 
@@ -141,26 +148,23 @@ declarations (Developer Program Policies, US export laws) are yours to accept.
 |---|---|
 | Privacy policy | https://omnipointer.mlife.ai/privacy.html |
 | Ads | No ads |
-| App access | All or some functionality is restricted. Instructions below; no login is needed |
-| Content rating | Category *Utility, productivity, communication, or other*; no to every question (users don't interact with other people or exchange content with them: files and text only go between one person's own devices). Expected: Everyone / PEGI 3 |
+| Sign in details (was *App access*) | Yes, restricted: "actions to be carried out on another device". Instructions below; no login is needed |
+| Content rating | Category *All Other App Types*; no to every question (users don't interact with other people or exchange content with them: files and text only go between one person's own devices). Result: Everyone, PEGI 3, USK 0, 3+ elsewhere |
 | Target audience | 18 and over (not designed for children) |
-| News app, government app, financial features, health | No / none |
-| Advertising ID | Doesn't use it |
+| Government apps, financial features, health apps | No / none |
+| Advertising ID | No |
 | Data safety | Collects no data; shares no data. Devices send data only to each other, end-to-end encrypted, never to the developer or third parties |
 | Foreground services | None (the app has no foreground service) |
-| Accessibility API (*App content → Sensitive permissions*) | Below |
+| Accessibility API | Below. Play Console only asks for it once a release with the bundle is rolled out (*Save and publish*); a draft release isn't enough |
 
-**App access instructions** (for Google's reviewers):
+**Sign in details instructions** (for Google's reviewers; the field takes 500 characters at most). Name: *Desktop
+companion app (no login)*; tick *Sign in details in this declaration provide full access to all the features*:
 
-> OmniPointer is the phone side of a desktop app, so testing it needs a computer on the same network:
-> 1. On a Windows, macOS or Linux computer, install OmniPointer from https://omnipointer.mlife.ai (Download), open
->    it, choose Host and press Start. It shows a Group ID, such as ABCDE-FGHJK.
-> 2. On the Android device, open OmniPointer, enter that Group ID and tap Connect (both on the same Wi-Fi).
-> 3. Tap "Enable cursor & input (Accessibility)", read the disclosure, tap Agree and turn on OmniPointer in
->    Settings → Accessibility.
-> 4. On the layout page that opens on the computer, drag the device's screen next to the computer's screen, then
->    move the mouse across: the pointer appears on the device, and clicks become taps.
-> No account or login is needed.
+> No login or account. OmniPointer is the phone side of a desktop app. 1) On a Windows, Mac or Linux computer, install
+> OmniPointer from https://omnipointer.mlife.ai, open it, choose Host and press Start: it shows a Group ID. 2) On the
+> phone (same Wi-Fi), enter that Group ID and tap Connect. 3) Tap Enable cursor & input, read the disclosure, tap
+> Agree and turn on OmniPointer in Accessibility. 4) On the computer's layout page, put the phone next to the screen
+> and move the mouse onto it.
 
 **Accessibility API declaration:**
 
@@ -174,11 +178,13 @@ declarations (Developer Program Policies, US export laws) are yours to accept.
    the user points, types the user's keys into the focused text field, sends text the user copies with Ctrl+C to the
    user's other devices, and takes a small screen preview for the desktop app's layout page. Every action answers
    the user's own mouse or keyboard input; nothing is automatic.
-4. *Video:* a link to the recording below (an unlisted YouTube video, or a Google Drive file anyone with the link can
-   view).
+4. *Video:* https://www.youtube.com/watch?v=oaIQ-IkGIP0 (unlisted, 68 s with captions, on the *Anant Studio Dev*
+   YouTube channel of anantstudiodev@gmail.com; YouTube doesn't accept "Anant Studio" as a channel name).
 
-**The video (you).** Record the phone's screen (Quick Settings → Screen record), about 1 to 2 minutes, with
-captions. `python scripts/play_demo_hub.py` (from the repository folder, on a computer on the phone's Wi-Fi) plays
+**The video.** The one linked above was recorded this way on an Android 15 emulator, then captioned
+(`build\play\OmniPointer-accessibility-video.mp4`); record it again when the disclosure or the setup changes. Record
+the phone's screen (Quick Settings → Screen record), about 1 to 2 minutes, with captions.
+`python scripts/play_demo_hub.py` (from the repository folder, on a computer on the phone's Wi-Fi) plays
 step 5 for you: it acts as a hub and sends the phone a short demo (the pointer gliding in, Home, the app list opened
 and scrolled, "settings" typed into its search box, Back), so nobody has to move the computer's mouse during the
 recording. It prints the Group ID and the computer's address to enter in the app; press Enter to play the demo.
@@ -196,6 +202,8 @@ An Android emulator works as well as a phone: it reaches the computer as 10.0.2.
 
 1. **Internal testing** (optional, no review wait): *Test and release → Testing → Internal testing → Create
    release*, upload `build\play\OmniPointer-<version>.aab`, add yourself as a tester and install it from the link.
+   A draft release with 8 (0.3.3) is saved there; *Save and publish* rolls it out, and Play then asks for the
+   Accessibility API declaration (answers above).
 2. **Closed testing** (required): create a closed track, add **at least 12 testers** (a Google Group or a list of
    emails), roll out the release, and send them the opt-in link. They must stay opted in for **14 days in a row**.
 3. After 14 days with 12 or more testers: *Dashboard → Apply for production* and answer the questions about the test.
