@@ -72,11 +72,12 @@ Google Play signs the app that users get with its own key (Play App Signing). Up
 
 - `%USERPROFILE%\OmniPointer\upload.jks`: PKCS12, alias `omnipointer-upload`, CN=Anant Studio, OU=OmniPointer.
 - `%USERPROFILE%\OmniPointer\upload.pass.dpapi`: its password, encrypted for your Windows account (DPAPI), which
-  `build-play.ps1` reads. Save the password in Vaultwarden too; to see it, run this in PowerShell:
-  `[Net.NetworkCredential]::new('', (Get-Content $env:USERPROFILE\OmniPointer\upload.pass.dpapi | ConvertTo-SecureString)).Password`
+  `build-play.ps1` reads. Only this Windows account on this PC can read it.
 - Certificate fingerprints: SHA-1 `7F:07:56:2E:9F:63:42:96:07:20:A2:33:21:8F:A7:C4:81:18:00:BB`, SHA-256
   `7F:88:1E:E0:A4:C9:E1:06:1D:71:55:A0:BB:D5:F9:C9:5D:01:DF:2E:A3:69:01:D4:4E:A5:F5:5A:47:3F:14:5A`.
-- Back up both files: they aren't on OneDrive. If the key is lost, Play Console can reset the upload key
+- Back them up: they aren't on OneDrive. `.\scripts\backup-upload-key.ps1` asks for the Vaultwarden master password
+  and saves the item **OmniPointer / Upload Keystore** (the password, the alias, the fingerprints, and `upload.jks`
+  attached); `-DryRun` only checks the key. If the key is lost anyway, Play Console can reset the upload key
   (*Test and release → App integrity → Request upload key reset*).
 
 The app from Google Play and the website's APK are signed differently, so Android can't update one with the other:
