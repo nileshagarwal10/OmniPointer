@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   Publishes what build.ps1 made: has GitHub Actions build the macOS app, publishes the GitHub release with every
-  download, and updates both websites (GitHub Pages, built from the release, and the NAS copy).
+  download, and updates both websites (the NAS copy, and https://omnipointer.mlife.ai, built from the release).
 .DESCRIPTION
   GitHub counts every download of a release file and the public website shows those counts, so nothing here
   downloads a published file: the Mac build takes the Android app from a temporary draft release, the .dmg comes
@@ -14,14 +14,17 @@
   Publish without the macOS app: the websites then show its download as not available.
 .PARAMETER SkipNas
   Don't update the NAS copy of the website.
+.PARAMETER SkipWebsite
+  Don't update the public website (scripts\deploy-cloudflare.ps1).
 #>
 param(
     [string]$NotesFile,
-    [string]$Repo = "nileshagarwal/OmniPointer",
-    [string]$SiteUrl = "https://nileshagarwal.github.io/OmniPointer",
+    [string]$Repo = "nileshagarwal10/OmniPointer",
+    [string]$SiteUrl = "https://omnipointer.mlife.ai",
     [string]$NasUrl = "http://10.0.0.18/omnipointer",
     [switch]$SkipMac,
-    [switch]$SkipNas
+    [switch]$SkipNas,
+    [switch]$SkipWebsite
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
@@ -92,14 +95,13 @@ try {
     if ($exists) {
         Write-Host "Release $tag exists: replacing its files"
         Invoke-Gh release upload $tag @assets --repo $Repo --clobber | Out-Null
-        Invoke-Gh workflow run pages.yml --repo $Repo --ref main | Out-Null   # replacing files publishes nothing
     } else {
         $notes = if ($NotesFile) { @("--notes-file", $NotesFile) } else { @("--generate-notes") }
         Invoke-Gh release create $tag @assets --repo $Repo --target $head --title "OmniPointer $version" @notes | Out-Null
         Write-Host "Published https://github.com/$Repo/releases/tag/$tag"
     }
 
-    # 3. The websites: the NAS copy serves the files itself; GitHub Pages rebuilds from the release.
+    # 3. The websites: the NAS copy serves the files itself; the public website is built from the release.
     & "$PSScriptRoot\write-manifest.ps1" -Folder $out -Version $version
     if (-not $SkipNas) {
         & "$PSScriptRoot\deploy-nas.ps1"
@@ -108,16 +110,19 @@ try {
         if ($live.built -ne $local.built) { throw "The NAS website still serves an older manifest.json ($($live.built))." }
         Write-Host "NAS website updated: $NasUrl/"
     }
-    Write-Host "Waiting for the public website (GitHub Pages)..."
-    $deadline = (Get-Date).AddMinutes(10)
-    do {
-        Start-Sleep 10
-        try { $pub = Invoke-RestMethod "$SiteUrl/downloads/manifest.json?t=$(Get-Random)" } catch { $pub = $null }
-    } until (($pub -and $pub.version -eq $version) -or (Get-Date) -gt $deadline)
-    if (-not $pub -or $pub.version -ne $version) { throw "The public website doesn't show $version yet: see Actions → Website." }
-    $missing = @($assets | Split-Path -Leaf | Where-Object { $_ -notin $pub.files.name })
-    if ($missing) { throw "The public website is missing: $($missing -join ', ')" }
-    Write-Host "Public website updated: $SiteUrl/ ($($pub.files.Count) downloads)"
+    if (-not $SkipWebsite) {
+        & "$PSScriptRoot\deploy-cloudflare.ps1" -Repo $Repo -SiteUrl $SiteUrl
+        $deadline = (Get-Date).AddMinutes(2)
+        do {
+            try { $pub = Invoke-RestMethod "$SiteUrl/downloads/manifest.json?t=$(Get-Random)" -Headers @{ "Cache-Control" = "no-cache" } } catch { $pub = $null }
+            if ($pub -and $pub.version -eq $version) { break }
+            Start-Sleep 10
+        } until ((Get-Date) -gt $deadline)
+        if (-not $pub -or $pub.version -ne $version) { throw "The public website doesn't show $version yet: run scripts\deploy-cloudflare.ps1 again." }
+        $missing = @($assets | Split-Path -Leaf | Where-Object { $_ -notin $pub.files.name })
+        if ($missing) { throw "The public website is missing: $($missing -join ', ')" }
+        Write-Host "Public website updated: $SiteUrl/ ($($pub.files.Count) downloads)"
+    }
 } finally {
     $env:GH_TOKEN = $savedToken
 }

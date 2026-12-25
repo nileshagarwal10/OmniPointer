@@ -4,7 +4,7 @@
   (The macOS app is built on a Mac by GitHub Actions: see scripts\release.ps1.)
 .PARAMETER BaseUrl
   Where this copy of the website is served (the NAS). The install scripts in website\downloads point there.
-  The public site on GitHub Pages bakes its own copies of the scripts (scripts\make_site.py).
+  The public website bakes its own copies of the scripts (scripts\deploy-cloudflare.ps1, with scripts\make_site.py).
 .PARAMETER SiteUrl
   The public website, shown by Windows as the app's support link.
 .EXAMPLE
@@ -12,7 +12,7 @@
 #>
 param(
     [string]$BaseUrl = "http://10.0.0.18/omnipointer",
-    [string]$SiteUrl = "https://nileshagarwal.github.io/OmniPointer/",
+    [string]$SiteUrl = "https://omnipointer.mlife.ai/",
     [switch]$SkipAndroid,
     [switch]$SkipExe,
     [switch]$SkipMsi

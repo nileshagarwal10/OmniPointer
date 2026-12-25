@@ -1,24 +1,24 @@
 # OmniPointer
 
 [![Website](https://img.shields.io/badge/website-download-bd9647)](https://omnipointer.mlife.ai/)
-[![Latest release](https://img.shields.io/github/v/release/nileshagarwal/OmniPointer)](https://github.com/nileshagarwal/OmniPointer/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/total)](https://github.com/nileshagarwal/OmniPointer/releases)
+[![Latest release](https://img.shields.io/github/v/release/nileshagarwal10/OmniPointer)](https://github.com/nileshagarwal10/OmniPointer/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/nileshagarwal10/OmniPointer/total)](https://github.com/nileshagarwal10/OmniPointer/releases)
 
 Use **one mouse, keyboard and clipboard across all your devices over Wi-Fi**: Windows, macOS, Linux, Android phones/tablets, and Fire TV / Android TV.
 It works like Mouse Without Borders, but across platforms. Move the pointer past the edge of one screen and it appears on the next device. The keyboard and the clipboard follow the pointer, so you copy on one device and paste on the next, and you can send files to any device.
 
-**Download** from the website, **https://omnipointer.mlife.ai/**, or from the [latest release](https://github.com/nileshagarwal/OmniPointer/releases/latest), then see [Install](#install) and [Use](#use):
+**Download** from the website, **https://omnipointer.mlife.ai/**, or from the [latest release](https://github.com/nileshagarwal10/OmniPointer/releases/latest), then see [Install](#install) and [Use](#use):
 
 | Download | For | Downloads |
 |---|---|---|
-| [OmniPointer-Windows.msi](https://github.com/nileshagarwal/OmniPointer/releases/latest/download/OmniPointer-Windows.msi) | Windows 10 / 11 (x64): the installer | ![](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/OmniPointer-Windows.msi?displayAssetName=false&label=) |
-| [OmniPointer-Windows-x64-portable.zip](https://github.com/nileshagarwal/OmniPointer/releases/latest/download/OmniPointer-Windows-x64-portable.zip) | Windows, portable: unzip and run | ![](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/OmniPointer-Windows-x64-portable.zip?displayAssetName=false&label=) |
-| [OmniPointer-Windows-x64.exe](https://github.com/nileshagarwal/OmniPointer/releases/latest/download/OmniPointer-Windows-x64.exe) | Windows, single-file command line | ![](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/OmniPointer-Windows-x64.exe?displayAssetName=false&label=) |
-| [OmniPointer-macOS.dmg](https://github.com/nileshagarwal/OmniPointer/releases/latest/download/OmniPointer-macOS.dmg) | macOS 11+ on Apple Silicon | ![](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/OmniPointer-macOS.dmg?displayAssetName=false&label=) |
-| [OmniPointer-Android.apk](https://github.com/nileshagarwal/OmniPointer/releases/latest/download/OmniPointer-Android.apk) | Android 8+ phones and tablets, Fire TV, Android TV (the desktop apps include it) | ![](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/OmniPointer-Android.apk?displayAssetName=false&label=) |
-| [OmniPointer-source.zip](https://github.com/nileshagarwal/OmniPointer/releases/latest/download/OmniPointer-source.zip) | The source code | ![](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/OmniPointer-source.zip?displayAssetName=false&label=) |
+| [OmniPointer-Windows.msi](https://github.com/nileshagarwal10/OmniPointer/releases/latest/download/OmniPointer-Windows.msi) | Windows 10 / 11 (x64): the installer | ![](https://img.shields.io/github/downloads/nileshagarwal10/OmniPointer/OmniPointer-Windows.msi?displayAssetName=false&label=) |
+| [OmniPointer-Windows-x64-portable.zip](https://github.com/nileshagarwal10/OmniPointer/releases/latest/download/OmniPointer-Windows-x64-portable.zip) | Windows, portable: unzip and run | ![](https://img.shields.io/github/downloads/nileshagarwal10/OmniPointer/OmniPointer-Windows-x64-portable.zip?displayAssetName=false&label=) |
+| [OmniPointer-Windows-x64.exe](https://github.com/nileshagarwal10/OmniPointer/releases/latest/download/OmniPointer-Windows-x64.exe) | Windows, single-file command line | ![](https://img.shields.io/github/downloads/nileshagarwal10/OmniPointer/OmniPointer-Windows-x64.exe?displayAssetName=false&label=) |
+| [OmniPointer-macOS.dmg](https://github.com/nileshagarwal10/OmniPointer/releases/latest/download/OmniPointer-macOS.dmg) | macOS 11+ on Apple Silicon | ![](https://img.shields.io/github/downloads/nileshagarwal10/OmniPointer/OmniPointer-macOS.dmg?displayAssetName=false&label=) |
+| [OmniPointer-Android.apk](https://github.com/nileshagarwal10/OmniPointer/releases/latest/download/OmniPointer-Android.apk) | Android 8+ phones and tablets, Fire TV, Android TV (the desktop apps include it) | ![](https://img.shields.io/github/downloads/nileshagarwal10/OmniPointer/OmniPointer-Android.apk?displayAssetName=false&label=) |
+| [OmniPointer-source.zip](https://github.com/nileshagarwal10/OmniPointer/releases/latest/download/OmniPointer-source.zip) | The source code | ![](https://img.shields.io/github/downloads/nileshagarwal10/OmniPointer/OmniPointer-source.zip?displayAssetName=false&label=) |
 
-The Python package (`omnipointer-<version>-py3-none-any.whl`, for Linux and the command line) is on the website and the release page. The counts are GitHub's, for all releases. The website serves its own copies of the files, so its downloads aren't in them.
+The Python package (`omnipointer-<version>-py3-none-any.whl`, for Linux and the command line) is on the website and the release page. The counts are GitHub's, for all releases; the website's buttons download from the release, so its downloads are in them.
 
 ![The layout page: drag the screens into place, see where the pointer is, and drop files on a screen to send them](website/layout.png)
 
@@ -101,7 +101,7 @@ pip install ./OmniPointer            # or: pip install website/downloads/omnipoi
 * **Phone or tablet**: turn on Developer options (*Settings → About phone → Software information → tap Build number 7 times*). Then either turn on *Wireless debugging* (Android 11+, same Wi-Fi), tap *Pair device with pairing code* and enter the pairing address and code it shows, plus the address at the top of the Wireless debugging screen; or turn on *USB debugging* and use a cable. For phones, OmniPointer downloads Google's `adb` tool once, from Google: its license doesn't allow shipping it inside other apps.
 * Fire OS can only switch on another app's accessibility service over ADB, which is why the TV needs ADB debugging. With the `WRITE_SECURE_SETTINGS` permission granted during setup, the app turns its service back on after reboots and updates.
 
-Or set up by hand: download `OmniPointer-Android.apk` from the website, open the app, enter the Group ID, tap **Connect**, then **Enable cursor & input**, read what the accessibility service does and tap **Agree**, and turn on the *OmniPointer* accessibility service. From a Windows PC without the desktop app, `irm https://nileshagarwal.github.io/OmniPointer/downloads/setup-android.ps1 | iex` installs the Android app over ADB and switches it on; then enter the Group ID on the device.
+Or set up by hand: download `OmniPointer-Android.apk` from the website, open the app, enter the Group ID, tap **Connect**, then **Enable cursor & input**, read what the accessibility service does and tap **Agree**, and turn on the *OmniPointer* accessibility service. From a Windows PC without the desktop app, `irm https://omnipointer.mlife.ai/downloads/setup-android.ps1 | iex` installs the Android app over ADB and switches it on; then enter the Group ID on the device.
 * If **Play Protect** says *"App blocked to protect your device"*, it's because Play Protect blocks sideloaded apps that use Accessibility. Use **Add a phone or TV**, or temporarily turn off *Play Store → Play Protect → ⚙ → Scan apps with Play Protect* while you install.
 * On **Android 13+**, go to *App info → ⋮ → Allow restricted settings* before enabling the accessibility service. The app has a button for this. Setting up from a computer makes this step unnecessary.
 * **Full keyboard on Fire TV / Android TV.** Before Android 13, an accessibility service can't press arrow keys, OK or Back in other apps, so at first the keyboard only types into text boxes. **Add a phone or TV** turns on every key. Otherwise select **Enable all keyboard keys** in the app, or **Enable all keys** on the TV's card in the layout page. The TV asks *"Allow USB debugging?"*. Tick *Always allow* and choose OK. A small helper then runs through the TV's ADB debugging, the way scrcpy does, so every key works like a USB keyboard: arrows, Enter = OK, Esc = Back, Menu, and typing anywhere. The mouse wheel also scrolls for real. ADB debugging must stay on.
@@ -177,10 +177,9 @@ Phones can also be the **controller**: **"Use this phone as trackpad & keyboard"
 
 ## Website & releases
 
-The website lives in `website/` and is published in three places:
+The website lives in `website/` and is published in two places:
 
-* **https://omnipointer.mlife.ai/**, on Cloudflare Pages (project `omnipointer` in the Mlife account, which has the `mlife.ai` domain). `scripts\deploy-cloudflare.ps1` uploads `website\` with the files of the last build in `website\downloads`, which this site serves itself (the repository is private, so the release's files aren't public), and install scripts baked for it. It also writes the security headers (`_headers`, the same Content-Security-Policy as mlife.ai), and `website\404.html` makes unknown paths (such as scanners probing for `/.env`) return 404 instead of the home page. Run it again after each release.
-* **https://nileshagarwal.github.io/OmniPointer/**, on GitHub Pages, while the repository is public (`.github/workflows/pages.yml`, Settings → Pages → Source: *GitHub Actions*). It's rebuilt whenever a release is published or `website/`, `installers/` change on `main`: `scripts/make_site.py` adds `downloads/manifest.json` (each file's size, SHA-256 and release URL) and install scripts that download from the latest release. Its buttons download from the release too, so GitHub counts every download, and the page shows each file's count, summed over all releases (from the GitHub API, kept for 10 minutes in the browser). Release-triggered deploys run on the tag, so the `github-pages` environment allows tags `v*` as well as `main`.
+* **https://omnipointer.mlife.ai/**, on Cloudflare Pages (project `omnipointer` in the Mlife account, which has the `mlife.ai` domain). `scripts\deploy-cloudflare.ps1` builds it from `website/` and the latest release with `scripts/make_site.py`, which adds `downloads/manifest.json` (each file's size, SHA-256 and release URL) and install scripts that download from the latest release. Its buttons download from the release too, so GitHub counts every download, and the page shows each file's count, summed over all releases (from the GitHub API, kept for 10 minutes in the browser). The site holds no app files itself: `_redirects` sends old links to `/downloads/<file>` to the release. It also writes the security headers (`_headers`, the same Content-Security-Policy as mlife.ai), and `website\404.html` makes unknown paths (such as scanners probing for `/.env`) return 404 instead of the home page. `release.ps1` runs it at the end of every release.
 * A copy on the NAS at home (http://10.0.0.18/omnipointer/), which serves the files itself.
 
 ```powershell
@@ -188,7 +187,7 @@ The website lives in `website/` and is published in three places:
                            # Android .apk, wheel, install scripts, source zip, plus manifest.json (sizes + SHA-256)
 .\scripts\release.ps1      # builds the macOS app (below), publishes the GitHub release with every file, updates both websites
 .\scripts\deploy-nas.ps1   # mirrors website\ to \\10.0.0.18\web\omnipointer and adds a tile to the NAS homepage
-.\scripts\deploy-cloudflare.ps1   # uploads website\ and website\downloads to https://omnipointer.mlife.ai
+.\scripts\deploy-cloudflare.ps1   # builds the site from the latest release and uploads it to https://omnipointer.mlife.ai
 ```
 
 Bump the version in `pyproject.toml` and `omnipointer/__init__.py`, commit and push to `main`, then build and release. `release.ps1` acts as the repository's owner when `gh` is signed in to that account (`gh auth login`), and never downloads a published file, so the counts are people's downloads: the macOS build takes the Android app from a temporary draft release, the `.dmg` comes back as a workflow artifact, and the release is published once, with all its files (not the install scripts, which each website bakes for itself).

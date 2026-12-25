@@ -1,10 +1,11 @@
-"""Builds the public website (GitHub Pages) from website/ and the latest GitHub release.
+"""Builds the public website (https://omnipointer.mlife.ai) from website/ and the latest GitHub release.
 
 The download buttons and the install scripts fetch the files from the release itself, so GitHub counts every
 download; the page shows those counts (site.js asks the GitHub API). The install scripts are baked from
 installers/ for this site, and downloads/manifest.json lists every file with its size and SHA-256.
+scripts/deploy-cloudflare.ps1 runs it and uploads the result.
 
-    python scripts/make_site.py --repo OWNER/NAME --site-url https://OWNER.github.io/NAME --release-json rel.json --out _site
+    python scripts/make_site.py --repo OWNER/NAME --site-url https://omnipointer.mlife.ai --release-json rel.json --out _site
 
 The release JSON is GitHub's answer to GET /repos/OWNER/NAME/releases/latest ("{}" when there's no release yet).
 """
@@ -36,9 +37,10 @@ def build(repo: str, site_url: str, release: dict, out: Path) -> dict:
     downloads.mkdir()
 
     stamp = hashlib.sha256((out / "style.css").read_bytes() + (out / "site.js").read_bytes()).hexdigest()[:12]
-    for name in ("index.html", "privacy.html"):
+    for name in ("index.html", "404.html", "privacy.html"):
         page = out / name
-        page.write_text(page.read_text(encoding="utf-8").replace("__ASSET_VERSION__", stamp), encoding="utf-8")
+        if page.exists():
+            page.write_text(page.read_text(encoding="utf-8").replace("__ASSET_VERSION__", stamp), encoding="utf-8")
 
     files = []
     tag = release.get("tag_name") or ""
@@ -77,7 +79,7 @@ def build(repo: str, site_url: str, release: dict, out: Path) -> dict:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--repo", required=True, help="OWNER/NAME of the public repository")
-    ap.add_argument("--site-url", required=True, help="where the site is served, e.g. https://OWNER.github.io/NAME")
+    ap.add_argument("--site-url", required=True, help="where the site is served, e.g. https://omnipointer.mlife.ai")
     ap.add_argument("--release-json", required=True, help="file with the latest release, as the GitHub API returns it")
     ap.add_argument("--out", default="_site")
     args = ap.parse_args(argv)
