@@ -14,7 +14,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
+import stat
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -28,10 +30,21 @@ def bake(template: str, site_url: str, files_url: str, wheel: str) -> str:
             .replace("__WHEEL__", wheel))
 
 
+def remove_tree(path: Path) -> None:
+    """Deletes an earlier build. Folders copied from OneDrive keep its read-only flag, which stops rmtree on Windows."""
+    def writable_then_retry(func, p, _exc):
+        os.chmod(p, stat.S_IWRITE)
+        func(p)
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=writable_then_retry)
+    else:
+        shutil.rmtree(path, onerror=writable_then_retry)
+
+
 def build(repo: str, site_url: str, release: dict, out: Path) -> dict:
     site_url = site_url.rstrip("/")
     if out.exists():
-        shutil.rmtree(out)
+        remove_tree(out)
     shutil.copytree(ROOT / "website", out, ignore=shutil.ignore_patterns("downloads"))
     downloads = out / "downloads"
     downloads.mkdir()
