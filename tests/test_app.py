@@ -196,6 +196,11 @@ class WindowTests(unittest.TestCase):
         p = mock.patch.dict(os.environ, {"OMNIPOINTER_HOME": str(self.home)})
         p.start()
         self.addCleanup(p.stop)
+        # The window refreshes the "start at sign-in" entry; never touch the real one from a test run.
+        for name, fake in (("is_enabled", lambda: False), ("set_enabled", lambda on: None), ("refresh", lambda: None)):
+            p = mock.patch.object(autostart, name, fake)
+            p.start()
+            self.addCleanup(p.stop)
 
     def pump(self, until, seconds=10):
         end = time.monotonic() + seconds
