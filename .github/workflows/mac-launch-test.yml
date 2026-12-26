@@ -1,0 +1,99 @@
+# Temporary (branch ci/mac-launch-test): installs the released Mac app the way a person does, on fresh Macs, and
+# records what happens when it's opened: processes, windows, a screenshot, the app's log, crash reports, system log.
+name: Mac app launch test
+
+on:
+  push:
+    branches: [ci/mac-launch-test]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  launch:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26, xcode-27]
+        build:
+          - { version: v0.3.3, run: "51811667206" }
+          - { version: v0.3.1, run: "51080585879" }
+    name: ${{ matrix.build.version }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: This Mac
+        run: |
+          sw_vers; uname -m
+          spctl --status || true
+          python3 -m venv "$RUNNER_TEMP/v"
+          "$RUNNER_TEMP/v/bin/pip" install -q pyobjc-framework-Quartz
+          echo "PY=$RUNNER_TEMP/v/bin/python" >> "$GITHUB_ENV"
+
+      - name: Install the app as released (quarantined, like a browser download)
+        run: |
+          set -euo pipefail
+          gh run download "${{ matrix.build.run }}" --repo "$GITHUB_REPOSITORY" --name OmniPointer-macOS --dir "$RUNNER_TEMP/dl"
+          shasum -a 256 "$RUNNER_TEMP/dl/OmniPointer-macOS.dmg"
+          q="0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)"
+          xattr -w com.apple.quarantine "$q" "$RUNNER_TEMP/dl/OmniPointer-macOS.dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint /Volumes/OmniPointer "$RUNNER_TEMP/dl/OmniPointer-macOS.dmg"
+          ditto /Volumes/OmniPointer/OmniPointer.app /Applications/OmniPointer.app
+          hdiutil detach /Volumes/OmniPointer
+          xattr -rw com.apple.quarantine "$q" /Applications/OmniPointer.app
+          echo "--- signature"
+          codesign -dvvv /Applications/OmniPointer.app 2>&1 | grep -E "^(Identifier|Format|CodeDirectory|Authority|TeamIdentifier|Runtime|Timestamp|Signed Time)" || true
+          echo "--- entitlements"
+          codesign -d --entitlements - /Applications/OmniPointer.app 2>&1 || true
+          echo "--- Gatekeeper"
+          spctl -a -vvv -t exec /Applications/OmniPointer.app 2>&1 || true
+          codesign --verify --deep --strict --verbose=2 /Applications/OmniPointer.app 2>&1 | tail -n 3 || true
+
+      - name: 1. Open it while quarantined (the first launch, which Gatekeeper checks)
+        run: |
+          open /Applications/OmniPointer.app || echo "open failed with $?"
+          sleep 15
+          "$PY" .github/diag_mac.py 1-quarantined
+
+      - name: 2. Open it after "Open Anyway"
+        run: |
+          pkill -f /Applications/OmniPointer.app || true
+          sleep 2
+          xattr -dr com.apple.quarantine /Applications/OmniPointer.app
+          open /Applications/OmniPointer.app || echo "open failed with $?"
+          sleep 20
+          "$PY" .github/diag_mac.py 2-approved
+
+      - name: 3. Open it set to Join (as on a Mac that had joined a hub)
+        run: |
+          printf 'quit\n' | nc -w 3 127.0.0.1 47813 || true
+          sleep 5
+          pkill -f /Applications/OmniPointer.app || true
+          mkdir -p ~/.omnipointer
+          echo '{"mode": "join", "running": true, "code": "K7QX2-MZP9A", "host": ""}' > ~/.omnipointer/app.json
+          echo '{"code": "K7QX2-MZP9A", "host": ""}' > ~/.omnipointer/client.json
+          open /Applications/OmniPointer.app || echo "open failed with $?"
+          sleep 25
+          "$PY" .github/diag_mac.py 3-joining
+
+      - name: 4. Run its binary from Terminal (prints anything before its log starts)
+        run: |
+          printf 'quit\n' | nc -w 3 127.0.0.1 47813 || true
+          sleep 5
+          pkill -f /Applications/OmniPointer.app || true
+          /Applications/OmniPointer.app/Contents/MacOS/OmniPointer > "$RUNNER_TEMP/stdout.txt" 2>&1 &
+          sleep 20
+          echo "--- its output"; cat "$RUNNER_TEMP/stdout.txt"
+          "$PY" .github/diag_mac.py 4-terminal
+          printf 'quit\n' | nc -w 3 127.0.0.1 47813 || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diag-${{ matrix.build.version }}-${{ matrix.os }}
+          path: ${{ runner.temp }}/diag
