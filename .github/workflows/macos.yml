@@ -88,7 +88,14 @@ jobs:
           export OMP_APK="$RUNNER_TEMP/OmniPointer-Android.apk"
           pyinstaller --noconfirm --clean packaging/macos.spec
           codesign --verify --deep --strict --verbose=2 dist/OmniPointer.app
-          codesign -dvv dist/OmniPointer.app 2>&1 | grep -E "^(Identifier|Authority|Signature)"
+          codesign -dvv dist/OmniPointer.app > "$RUNNER_TEMP/signature.txt" 2>&1
+          grep -E "^(Identifier|CodeDirectory|Authority|Signature|TeamIdentifier)" "$RUNNER_TEMP/signature.txt"
+          # A Mac won't open an app that has the hardened runtime but no Apple team ID: it can't load its own Python.
+          # This GitHub Mac doesn't enforce that (0.3.3 passed the smoke test below), so check the signature instead.
+          if grep -q "flags=.*runtime" "$RUNNER_TEMP/signature.txt" && grep -q "TeamIdentifier=not set" "$RUNNER_TEMP/signature.txt"; then
+            echo "::error::OmniPointer.app has the hardened runtime but no Apple team ID, so it would quit as soon as it opened"
+            exit 1
+          fi
           test -f dist/OmniPointer.app/Contents/Resources/omnipointer/android/OmniPointer-Android.apk \
             || test -f dist/OmniPointer.app/Contents/Frameworks/omnipointer/android/OmniPointer-Android.apk
 
