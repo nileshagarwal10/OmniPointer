@@ -99,7 +99,7 @@ if (-not $SkipExe) {
 
 # 4. Install scripts (LF line endings for the shell scripts; site URL, download folder and wheel name baked in)
 $bake = { param($text) $text.Replace("__BASE_URL__", $BaseUrl).Replace("__FILES_URL__", "$BaseUrl/downloads").Replace("__WHEEL__", $wheel) }
-foreach ($s in "install-macos.sh", "install-linux.sh") {
+foreach ($s in "install-macos.sh", "install-macos-app.sh", "install-linux.sh") {
     $text = (& $bake (Get-Content "installers\$s" -Raw)) -replace "`r`n", "`n"
     [IO.File]::WriteAllText("$out\$s", $text, (New-Object Text.UTF8Encoding $false))
 }

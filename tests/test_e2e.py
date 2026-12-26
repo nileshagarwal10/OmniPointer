@@ -1,4 +1,5 @@
 import asyncio
+import errno
 import json
 import os
 import socket
@@ -289,6 +290,74 @@ class SlowLookupTests(unittest.IsolatedAsyncioTestCase):
             await wait_for(entered.is_set)
             client.stop()
             await asyncio.wait_for(task, 1)
+
+
+class LocalNetworkTests(unittest.IsolatedAsyncioTestCase):
+    """macOS refuses every packet to the local network until it has let the app on it (Privacy & Security → Local
+    Network). The app must say so, rather than look for the hub forever."""
+
+    def test_the_search_tells_packets_that_went_out_from_refused_ones(self):
+        from omnipointer import discovery
+
+        refused = OSError(errno.EHOSTUNREACH, "No route to host")
+        real_socket = socket.socket
+
+        class KeptOffTheNetwork(real_socket):
+            def sendto(self, data, addr):
+                if not addr[0].startswith("127."):
+                    raise refused
+                return super().sendto(data, addr)
+
+        seen = {}
+        with mock.patch.object(discovery.socket, "socket", KeptOffTheNetwork):
+            self.assertIsNone(discovery.discover("nobody", 0.3, free_port(socket.SOCK_DGRAM), seen))
+        self.assertEqual(seen["sent"], 0)
+        self.assertIs(seen["error"], refused)
+        with mock.patch.object(discovery, "MAC", True):
+            self.assertTrue(discovery.keeps_off_lan(refused))
+        with mock.patch.object(discovery, "MAC", False):
+            self.assertFalse(discovery.keeps_off_lan(refused))   # elsewhere it doesn't mean that
+
+    def test_a_hub_whose_answers_are_refused_says_so(self):
+        from omnipointer import discovery
+
+        class Transport:
+            def __init__(self, protocol):
+                self.protocol = protocol
+
+            def sendto(self, data, addr):
+                if not addr[0].startswith("127."):
+                    self.protocol.error_received(OSError(errno.EHOSTUNREACH, "No route to host"))
+
+        responder = discovery.DiscoveryResponder("tag", {"port": 1})
+        responder.connection_made(Transport(responder))
+        ask = json.dumps({"t": "discover", "g": "tag"}).encode()
+        with mock.patch.object(discovery, "MAC", True):
+            responder.datagram_received(ask, ("127.0.0.1", 5000))
+            self.assertFalse(responder.lan_blocked)   # asked by this computer
+            responder.datagram_received(ask, ("192.168.1.20", 5000))
+            self.assertTrue(responder.lan_blocked)
+            responder.transport.sendto = lambda data, addr: None   # allowed now
+            responder.datagram_received(ask, ("192.168.1.20", 5000))
+            self.assertFalse(responder.lan_blocked)
+
+    async def test_a_mac_kept_off_the_network_says_so_until_it_is_let_on(self):
+        outcome = [{"sent": 0, "error": OSError(errno.EHOSTUNREACH, "No route to host")}]
+
+        def search(tag, timeout, port, seen):
+            seen.update(outcome[0])
+            time.sleep(0.05)
+
+        client = Client(generate_code(), name="mac", backend=FakeBackend(), discovery_port=free_port(socket.SOCK_DGRAM))
+        with mock.patch("omnipointer.client.discover", search), mock.patch("omnipointer.discovery.MAC", True):
+            task = asyncio.create_task(client.run())
+            try:
+                await wait_for(lambda: client.lan_blocked)
+                outcome[0] = {"sent": 3}   # Allow: the packets go out, and no hub answers yet
+                await wait_for(lambda: not client.lan_blocked, 5)
+            finally:
+                client.stop()
+                await asyncio.wait_for(task, 2)
 
 
 class TargetSafetyTests(unittest.IsolatedAsyncioTestCase):

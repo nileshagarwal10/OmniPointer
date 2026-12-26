@@ -112,11 +112,13 @@ class Runtime:
                 devices.append({"id": d["id"], "name": d["name"], "platform": d["platform"], "online": d["online"],
                                 "status": d.get("status", ""), "local": d["id"] == self.hub.local_id,
                                 "active": d["id"] == st.get("active")})
-            return {"mode": "host", "code": self.hub.code, "ui_url": self.hub.ui_url, "devices": devices}
+            return {"mode": "host", "code": self.hub.code, "ui_url": self.hub.ui_url, "devices": devices,
+                    "lan_blocked": self.hub.lan_blocked}
         if self.client:
             c = self.client
             return {"mode": "join", "code": c.code, "connected": c.connected.is_set(), "paused": c.paused,
-                    "hub_name": c.hub_name, "hub_host": c.hub_host, "controller": c.want_controller}
+                    "hub_name": c.hub_name, "hub_host": c.hub_host, "controller": c.want_controller,
+                    "lan_blocked": c.lan_blocked}
         return {"mode": None}
 
     # ------------------------------------------------------------ "Add a phone or TV"

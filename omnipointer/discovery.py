@@ -2,15 +2,25 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import json
 import logging
 import socket
+import sys
 import threading
 import time
 
 log = logging.getLogger("omnipointer.discovery")
 
 DISCOVERY_PORT = 47810
+MAC = sys.platform == "darwin"
+
+
+def keeps_off_lan(err) -> bool:
+    """Whether a failed send is macOS keeping this app off the local network. Until the person chooses Allow when
+    macOS asks to let it find devices on local networks (and for good after Don't Allow, until they turn it on in
+    Privacy & Security → Local Network), every packet to the local network fails with "No route to host"."""
+    return MAC and isinstance(err, OSError) and err.errno == errno.EHOSTUNREACH
 
 
 class DiscoveryResponder(asyncio.DatagramProtocol):
@@ -18,9 +28,14 @@ class DiscoveryResponder(asyncio.DatagramProtocol):
         self.tag = tag
         self.info = info
         self.transport = None
+        self.lan_blocked = False   # its answers to devices on the network don't get out (keeps_off_lan)
+        self._error = None
 
     def connection_made(self, transport):
         self.transport = transport
+
+    def error_received(self, exc):
+        self._error = exc
 
     def datagram_received(self, data, addr):
         try:
@@ -28,7 +43,14 @@ class DiscoveryResponder(asyncio.DatagramProtocol):
         except ValueError:
             return
         if msg.get("t") == "discover" and msg.get("g") == self.tag:
+            self._error = None
             self.transport.sendto(json.dumps({"t": "here", "g": self.tag, **self.info}).encode(), addr)
+            if not addr[0].startswith("127."):
+                blocked = keeps_off_lan(self._error)   # a send that fails at once reports it during sendto
+                if blocked and not self.lan_blocked:
+                    log.warning("macOS isn't letting OmniPointer answer devices on the local network: turn on "
+                                "OmniPointer in System Settings → Privacy & Security → Local Network")
+                self.lan_blocked = blocked
 
 
 async def start_responder(tag: str, info: dict, port: int = DISCOVERY_PORT):
@@ -92,22 +114,29 @@ def _broadcast_addresses():
     return addrs
 
 
-def discover(tag: str, timeout: float = 2.5, port: int = DISCOVERY_PORT):
-    """Blocking: return (ip, info) of the hub for this group, or None."""
+def discover(tag: str, timeout: float = 2.5, port: int = DISCOVERY_PORT, seen: dict | None = None):
+    """Blocking: return (ip, info) of the hub for this group, or None. A `seen` dict gets "sent", the packets that
+    went out to the local network, and "error", the last error sending one."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
     if hasattr(socket, "SIO_UDP_CONNRESET"):
         sock.ioctl(socket.SIO_UDP_CONNRESET, False)  # Windows: ignore ICMP "port unreachable"
     sock.settimeout(0.5)
     payload = json.dumps({"t": "discover", "g": tag}).encode()
+    seen = {} if seen is None else seen
+    seen.setdefault("sent", 0)
     deadline = time.monotonic() + timeout
     try:
         while time.monotonic() < deadline:
             for addr in _broadcast_addresses() | {"127.0.0.1"}:
                 try:
                     sock.sendto(payload, (addr, port))
-                except OSError:
-                    pass
+                except OSError as e:
+                    if addr != "127.0.0.1":
+                        seen["error"] = e
+                else:
+                    if addr != "127.0.0.1":
+                        seen["sent"] += 1
             try:
                 while True:
                     data, (ip, _) = sock.recvfrom(4096)

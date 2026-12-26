@@ -309,12 +309,14 @@ class App:
     def _build_permissions(self):
         ttk = self.ttk
         f = self.perm = ttk.LabelFrame(self.body, text="macOS needs your OK", padding=self.px(10))
-        self._muted(f, "In System Settings → Privacy & Security, turn on OmniPointer in both lists, so it can "
-                       "use this Mac's mouse and keyboard. Then press Restart sharing.").pack(anchor="w")
-        self.perm_rows = {}
+        self._muted(f, "In System Settings → Privacy & Security, turn on OmniPointer in each list marked \u2717, so "
+                       "it can use this Mac's mouse and keyboard and reach your other devices. Then press Restart "
+                       "sharing.").pack(anchor="w")
+        self.perm_rows, self._perm_frames = {}, {}
         for name, pane, label in (("Accessibility", "Privacy_Accessibility",
                                    "Accessibility (on newer macOS: Device Control and Data Access)"),
-                                  ("Input Monitoring", "Privacy_ListenEvent", "Input Monitoring")):
+                                  ("Input Monitoring", "Privacy_ListenEvent", "Input Monitoring"),
+                                  ("Local Network", "Privacy_LocalNetwork", "Local Network")):
             row = ttk.Frame(f)
             row.pack(fill="x", pady=(self.px(4), 0))
             state = ttk.Label(row, text="", width=3)
@@ -323,8 +325,13 @@ class App:
             ttk.Button(row, text="Open", command=lambda p=pane: subprocess.Popen(
                 ["open", f"x-apple.systempreferences:com.apple.preference.security?{p}"])).pack(side="right")
             self.perm_rows[name] = state
-        ttk.Button(f, text="Restart sharing", command=self.restart).pack(anchor="w", pady=(self.px(8), 0))
+            self._perm_frames[name] = row
+        self.restart_btn = ttk.Button(f, text="Restart sharing", command=self.restart)
+        self.restart_btn.pack(anchor="w", pady=(self.px(8), 0))
+        self._perm_frames["Local Network"].pack_forget()   # shown only while macOS keeps the app off the network
         self._perm_missing = []
+        self._perm_check_failed = False
+        self._lan_blocked = False
 
     # ---- views
     def _show_view(self, view):
@@ -501,8 +508,11 @@ class App:
                 self.devices_box.pack_forget()
         if mode == "host":
             self._set_status(GREEN, "Sharing: this computer is the hub")
-            self.detail.configure(text="On your other computers, open OmniPointer, choose Join and enter this Group "
-                                       "ID. For phones and TVs, use Add a phone or TV.")
+            self.detail.configure(
+                text=("macOS isn't letting OmniPointer answer your other devices, so they can't find this hub by "
+                      "themselves. Turn on OmniPointer in Local Network (below)." if snap.get("lan_blocked") else
+                      "On your other computers, open OmniPointer, choose Join and enter this Group ID. For phones "
+                      "and TVs, use Add a phone or TV."))
             self._render_devices(snap.get("devices", []))
         else:
             if snap.get("paused"):
@@ -512,13 +522,22 @@ class App:
             else:
                 self._set_status(AMBER, "Looking for the hub...")
             hub = snap.get("hub_name")
-            self.detail.configure(
-                text=(f"Arrange the screens on the hub computer ({hub}), in its OmniPointer window." if hub else
-                      "Make sure OmniPointer is running as the hub on another computer on this network, with this "
-                      "Group ID. If it isn't found, enter the hub's IP address (Stop, then Start)."))
+            if snap.get("lan_blocked") and not snap.get("connected"):
+                detail = ("macOS isn't letting OmniPointer on your local network, so it can't find the hub. Choose "
+                          "Allow when macOS asks to find devices on local networks, or turn on OmniPointer in "
+                          "Local Network (below).")
+            elif hub:
+                detail = f"Arrange the screens on the hub computer ({hub}), in its OmniPointer window."
+            else:
+                detail = ("Make sure OmniPointer is running as the hub on another computer on this network, with "
+                          "this Group ID. If it isn't found, enter the hub's IP address (Stop, then Start).")
+            self.detail.configure(text=detail)
             self.pause_btn.configure(text="Connect" if snap.get("paused") else "Disconnect")
-        if MAC and self._perm_missing:
-            self._check_permissions(request=False)
+        if MAC:
+            blocked = bool(snap.get("lan_blocked"))
+            if blocked != self._lan_blocked or self._perm_missing:
+                self._lan_blocked = blocked
+                self._check_permissions(request=False)
 
     def _set_status(self, color, text):
         self.dot.configure(foreground=color)
@@ -541,12 +560,21 @@ class App:
         try:
             from .platforms.macos import missing_permissions
             missing = missing_permissions(request=request)
+            self._perm_check_failed = False
         except Exception:
-            log.exception("checking the macOS permissions")
-            return
+            if not self._perm_check_failed:
+                log.exception("checking the macOS permissions")
+            self._perm_check_failed = True
+            missing = [m for m in self._perm_missing if m != "Local Network"]   # as last known
+        if self._lan_blocked:
+            missing.append("Local Network")
         self._perm_missing = missing
         for name, label in self.perm_rows.items():
             label.configure(text="\u2717" if name in missing else "\u2713", foreground=RED if name in missing else GREEN)
+        if self._lan_blocked:
+            self._perm_frames["Local Network"].pack(fill="x", pady=(self.px(4), 0), before=self.restart_btn)
+        else:
+            self._perm_frames["Local Network"].pack_forget()
         if missing:
             self.perm.pack(fill="x", side="bottom", pady=(self.px(8), 0))
         else:

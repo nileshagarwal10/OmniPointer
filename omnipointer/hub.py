@@ -147,6 +147,11 @@ class Hub:
         host = "127.0.0.1" if self.ui_bind in ("0.0.0.0", "") else self.ui_bind
         return f"http://{host}:{self.ui_port}/?t={self.ui_token}"
 
+    @property
+    def lan_blocked(self) -> bool:
+        """macOS keeps the hub's answers off the local network, so devices can't find it by themselves."""
+        return bool(self._udp and getattr(self._udp.get_protocol(), "lan_blocked", False))
+
     async def stop(self):
         for t in self._tasks:
             t.cancel()
