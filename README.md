@@ -76,8 +76,10 @@ It checks the download against the website's checksum, closes OmniPointer if it'
 `OmniPointer.exe` is the app; `OmniPointer.com` next to it is the command line, so `omnipointer host` in a terminal works too. Also on the website: `OmniPointer-Windows-x64-portable.zip` (unzip and run `OmniPointer.exe`) and the single-file command-line `OmniPointer-Windows-x64.exe`. Only use the single file on personal PCs: it unpacks DLLs into `%TEMP%`, and Application Control policies on managed PCs block that with *"Bad Image … ucrtbase.dll (0xc0e90002)"*.
 
 **macOS 11+ (Apple Silicon)**: download **`OmniPointer-macOS.dmg`**, open it and drag OmniPointer to Applications.
-* The first time you open it, macOS says it can't check the app for malicious software (it isn't notarized by Apple). Open *System Settings → Privacy & Security*, scroll down and click **Open Anyway** next to OmniPointer. Do this again after each update you download.
+* The first time you open it, macOS says it can't check the app for malicious software (it isn't notarized by Apple). Open *System Settings → Privacy & Security*, scroll down and click **Open Anyway** next to OmniPointer, confirm with your password or Touch ID, and choose **Open Anyway** again. Do this again after each update you download.
 * When you start sharing, OmniPointer asks for **Accessibility** and **Input Monitoring**. Turn on **OmniPointer** in both lists under *System Settings → Privacy & Security* (newer macOS calls Accessibility **Device Control and Data Access**), then press **Restart sharing** in its window. Updates keep these permissions.
+* macOS also asks whether OmniPointer may find devices on your **local network**: choose **Allow**. Until you do, it can't reach the hub and keeps *Looking for the hub…* (its log shows *No route to host*); turn it on later under *Privacy & Security → Local Network*.
+* The Mac app downloaded before 26 December 2026 closes as soon as it opens (it was signed with the hardened runtime, see [Website & releases](#website--releases)). Download it again and replace it in Applications; settings and permissions are kept.
 
 Intel Macs, and the command line on any Mac (needs Python 3.10+):
 
