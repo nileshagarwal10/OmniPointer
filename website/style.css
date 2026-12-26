@@ -1,4 +1,4 @@
-/* OmniPointer website, in the MLife (Manage life) style: black and grey with gold accents, light or dark with the system.
+/* OmniPointer installation, privacy and error pages: Sky with the hummingbird accent.
    site.js relies on these classes: .desk .scr .cursor .clipchip .tour .active .dl .recommended .btn .disabled */
 
 @font-face { font-family:"MLife Serif"; src:url("fonts/mlife-serif.woff2") format("woff2"); font-weight:400 700; font-display:swap; }
@@ -6,14 +6,14 @@
 
 :root {
   color-scheme: light;
-  --bg:#ffffff; --bg2:#f5f5f5; --card:#ffffff; --card2:#f0f0f0;
+  --bg:#ffffff; --bg2:#eaf6ff; --card:#ffffff; --card2:#e4f3ff;
   --line:rgba(0,0,0,.10); --line2:rgba(0,0,0,.20);
-  --fg:#1c1c1c; --heading:#111111; --muted:#666666; --soft:#3b3b3b;
-  --gold:#bd9647; --gold-text:#8c6a2c; --gold-glow:rgba(189,150,71,.22);
-  --primary:#111111; --primary-text:#ffffff; --primary-hover:#2e2e2e;
+  --fg:#20394e; --heading:#143956; --muted:#48647a; --soft:#20394e;
+  --gold:#79c5ff; --gold-text:#9c491d; --gold-glow:rgba(121,197,255,.22);
+  --primary:#a4dcff; --primary-text:#0d3554; --primary-hover:#91cbf1;
   --ok:#1f7a4d; --off:#a3a3a3;
   --screen:linear-gradient(160deg,#ffffff,#ececec); --screen-line:rgba(0,0,0,.22); --pointer:#111111;
-  --code:#f3f3f3; --nav:rgba(255,255,255,.86);
+  --code:#eaf6ff; --nav:rgba(255,255,255,.86);
   --shadow:0 1px 2px rgba(0,0,0,.05), 0 10px 30px rgba(0,0,0,.06);
   --serif:"MLife Serif", "Libre Baskerville", Baskerville, Georgia, serif;
   --sans:"MLife Sans", Montserrat, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
@@ -22,14 +22,14 @@
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --bg:#0b0b0b; --bg2:#121212; --card:#171717; --card2:#212121;
+    --bg:#0e202f; --bg2:#112939; --card:#163044; --card2:#20445d;
     --line:rgba(255,255,255,.10); --line2:rgba(255,255,255,.20);
-    --fg:#e6e6e6; --heading:#f5f5f5; --muted:#a0a0a0; --soft:#cfcfcf;
-    --gold:#dcb56c; --gold-text:#dcb56c; --gold-glow:rgba(220,181,108,.20);
-    --primary:#f2f2f2; --primary-text:#111111; --primary-hover:#ffffff;
+    --fg:#e4f4ff; --heading:#f3faff; --muted:#b1cddd; --soft:#e4f4ff;
+    --gold:#79c5ff; --gold-text:#ffb383; --gold-glow:rgba(121,197,255,.20);
+    --primary:#a4dcff; --primary-text:#0d3554; --primary-hover:#b3e2ff;
     --ok:#6fcf97; --off:#5f5f5f;
     --screen:linear-gradient(160deg,#272727,#171717); --screen-line:rgba(255,255,255,.18); --pointer:#f5f5f5;
-    --code:#1c1c1c; --nav:rgba(11,11,11,.86);
+    --code:#112939; --nav:rgba(14,32,47,.86);
     --shadow:0 1px 2px rgba(0,0,0,.5);
   }
 }
@@ -38,11 +38,12 @@
 html { scroll-behavior:smooth; scroll-padding-top:84px; }
 body { margin:0; font:16px/1.65 var(--sans); background:var(--bg); color:var(--fg); -webkit-font-smoothing:antialiased; }
 a { color:var(--gold-text); text-decoration:none; } a:hover { text-decoration:underline; text-underline-offset:3px; }
+p a, li > a:not(.btn), .footer-meta a { text-decoration:underline; text-underline-offset:3px; }
 h1, h2, h3, h4 { font-family:var(--serif); color:var(--heading); letter-spacing:-.01em; }
 code { background:var(--code); border:1px solid var(--line); border-radius:6px; padding:1px 6px; font:.88em var(--mono); overflow-wrap:anywhere; }
 kbd { background:var(--card2); border:1px solid var(--line2); border-bottom-width:2px; border-radius:6px; padding:0 6px; font:.82em var(--mono); color:var(--heading); }
 .muted { color:var(--muted); } .small { font-size:.88rem; }
-:focus-visible { outline:3px solid var(--gold); outline-offset:3px; }
+:focus-visible { outline:3px solid var(--gold-text); outline-offset:3px; }
 
 /* Header: the crest, OMNIPOINTER, and MANAGE DEVICES under it */
 .nav { position:sticky; top:0; z-index:10; display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 6vw;
@@ -158,7 +159,7 @@ details p { color:var(--soft); margin:10px 0 2px; }
 details.mini { background:transparent; padding:8px 0 0; border:none; margin:10px 0 0; } details.mini summary { font-size:.88rem; color:var(--muted); }
 
 .chips { list-style:none; padding:0; margin:20px 0 0; display:flex; flex-wrap:wrap; gap:8px; }
-.chips a { display:inline-block; padding:5px 13px; border:1px solid var(--line2); border-radius:20px; color:var(--heading); font-size:.85rem; background:var(--card); transition:.15s; }
+.chips a { display:inline-block; padding:5px 13px; border:1px solid var(--line2); border-radius:20px; color:var(--heading); font-size:.85rem; background:var(--card); transition:border-color .15s; text-decoration:none; }
 .chips a:hover { border-color:var(--gold); text-decoration:none; }
 .clipchip { position:absolute; z-index:2; left:49%; top:112px; font-size:15px; font-style:normal; margin:18px 0 0 12px; filter:drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
 .desk.tour .cursor, .desk.tour .clipchip { left:0; top:0; will-change:transform; }

@@ -50,7 +50,7 @@ def build(repo: str, site_url: str, release: dict, out: Path) -> dict:
     downloads.mkdir()
 
     stamp = hashlib.sha256((out / "style.css").read_bytes() + (out / "site.js").read_bytes()).hexdigest()[:12]
-    for name in ("index.html", "404.html", "privacy.html"):
+    for name in ("index.html", "404.html", "privacy.html", "help.html"):
         page = out / name
         if page.exists():
             page.write_text(page.read_text(encoding="utf-8").replace("__ASSET_VERSION__", stamp), encoding="utf-8")
@@ -86,6 +86,13 @@ def build(repo: str, site_url: str, release: dict, out: Path) -> dict:
         "files": sorted(files, key=lambda f: f["name"].lower()),
     }
     (downloads / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    # Keep the old direct links working on Pages. NAS builds still host their own files.
+    redirects = "".join(f"/downloads/{f['name']} {f['url']} 302\n" for f in files if f.get("url"))
+    (out / "_redirects").write_text(redirects, encoding="utf-8")
+    headers = (ROOT / "scripts" / "pages-headers.txt").read_text(encoding="utf-8")
+    for name in SCRIPTS:
+        headers += f"\n/downloads/{name}\n  Content-Type: text/plain; charset=utf-8\n"
+    (out / "_headers").write_text(headers, encoding="utf-8")
     return manifest
 
 

@@ -18,8 +18,8 @@ if (-not (Test-Path "$src\downloads\manifest.json")) { throw "Run scripts\build.
 robocopy $src $dest /MIR /NFL /NDL /NJH /NP /R:2 /W:2 | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed with code $LASTEXITCODE" }
 # Cache-bust CSS/JS so browsers pick up a redeploy immediately
-$stamp = ((Get-FileHash "$src\style.css").Hash + (Get-FileHash "$src\site.js").Hash).Substring(0, 12).ToLower()
-foreach ($name in "index.html", "privacy.html") {
+$stamp = ((Get-FileHash "$src\style.css").Hash.Substring(0, 6) + (Get-FileHash "$src\site.js").Hash.Substring(0, 6)).ToLower()
+foreach ($name in "index.html", "privacy.html", "help.html", "404.html") {
     $page = (Get-Content "$src\$name" -Raw -Encoding utf8).Replace("__ASSET_VERSION__", $stamp)
     [IO.File]::WriteAllText((Join-Path $dest $name), $page, (New-Object Text.UTF8Encoding $false))
 }

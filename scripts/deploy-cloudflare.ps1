@@ -41,24 +41,8 @@ try {
 $manifest = Get-Content "$site\downloads\manifest.json" -Raw | ConvertFrom-Json
 if (-not $manifest.version) { throw "$Repo has no release yet: publish one first (scripts\release.ps1)." }
 
-# Same security headers as mlife.ai; connect-src also allows api.github.com, which site.js asks for download counts.
-# The install scripts are served as text, so a browser shows them instead of saving them.
-# With 404.html in the site, Pages answers unknown paths (scanners probing /.env, /dump.sql...) with 404, not the home page.
-$scripts = "install-windows.ps1", "setup-android.ps1", "install-macos.sh", "install-linux.sh"
-$security = @(
-    "/*",
-    "  X-Content-Type-Options: nosniff",
-    "  X-Frame-Options: DENY",
-    "  Referrer-Policy: strict-origin-when-cross-origin",
-    "  Permissions-Policy: camera=(), microphone=(), geolocation=()",
-    "  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://api.github.com https://cloudflareinsights.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests"
-) -join "`n"
-$headers = ($scripts | ForEach-Object { "/downloads/$_`n  Content-Type: text/plain; charset=utf-8" }) -join "`n"
-[IO.File]::WriteAllText("$site\_headers", "$security`n$headers`n", $utf8)
-
-# Until 25 Dec 2026 the site served the files itself: links to them go to the release's copy.
+# make_site.py writes the same headers and release redirects on every build machine.
 $redirects = @($manifest.files | Where-Object { $_.url } | ForEach-Object { "/downloads/$($_.name) $($_.url) 302" })
-[IO.File]::WriteAllText("$site\_redirects", (($redirects -join "`n") + "`n"), $utf8)
 Write-Host "Built $site for OmniPointer $($manifest.version): $($redirects.Count) files from the release"
 if ($BuildOnly) { return }
 

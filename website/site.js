@@ -1,9 +1,9 @@
 "use strict";
 (async () => {
-  const base = location.href.replace(/[#?].*$/, "").replace(/\/(index\.html)?$/, "");
-  document.querySelectorAll(".base").forEach((e) => (e.textContent = base));
+  const base = new URL('./', location.href).href.replace(/\/$/, '');
+  document.querySelectorAll(".cmd span.base").forEach((e) => (e.textContent = base));
 
-  const desk = document.querySelector(".desk");
+  const desk = document.querySelector("[data-screen-tour]");
   if (desk) tourScreens(desk);
 
   const ua = navigator.userAgent;
@@ -12,7 +12,10 @@
   const names = { windows: "Download for Windows", macos: "Download for Mac", android: "Download for Android", linux: "Get it for Linux" };
 
   let manifest = null;
-  try { manifest = await (await fetch("downloads/manifest.json", { cache: "no-store" })).json(); } catch { /* offline preview */ }
+  try {
+    const response = await fetch("downloads/manifest.json", { cache: "no-store" });
+    if (response.ok) manifest = await response.json();
+  } catch { /* The availability notice below also covers offline mirrors. */ }
 
   const human = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
   const files = {};
@@ -28,12 +31,18 @@
     document.getElementById("sums").textContent = manifest.files.map((f) => `${f.sha256}  ${f.name}`).join("\n");
   } else {
     document.getElementById("sums").textContent = "manifest not available";
+    document.getElementById("version-pill").textContent = "Release information unavailable";
   }
 
   document.querySelectorAll("[data-file]").forEach((a) => {
     const f = files[a.dataset.file];
     if (f) a.href = f.url || `downloads/${encodeURIComponent(f.name)}`;
-    else if (manifest) { a.classList.add("disabled"); a.textContent += " (not available)"; }
+    else {
+      a.classList.add("disabled");
+      a.removeAttribute("href");
+      a.setAttribute("aria-disabled", "true");
+      a.textContent += " (not available)";
+    }
   });
   document.querySelectorAll("[data-meta]").forEach((p) => {
     const f = files[p.dataset.meta];
@@ -61,7 +70,7 @@
       card.parentElement.prepend(card);
       const btn = document.getElementById("primary-dl");
       btn.textContent = names[os];
-      const direct = card.querySelector(".btn.primary[data-file]");
+      const direct = card.querySelector(".primary[data-file]");
       btn.href = direct && !direct.classList.contains("disabled") ? direct.href : "#download";
     }
   }

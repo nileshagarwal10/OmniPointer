@@ -12,13 +12,10 @@ light tile with a thin gold edge, like the logo on the website's dark theme. Wri
 * the Android app's icon, android/app/src/main/res/mipmap-*/ic_launcher_*.png: the crest in front of
   drawable/ic_launcher_background.xml, and the one-colour crest for Android 13's themed icons. And its Android TV /
   Fire TV banner, drawable-xhdpi/banner.png and drawable-xxxhdpi/banner.png
-* website/favicon-64.png, apple-touch-icon.png and favicon.svg (the NAS homepage's tile, scripts/deploy-nas.ps1)
 * packaging/play/icon-512.png and feature-graphic-1024x500.png: the Google Play store listing's icon and banner
 
 Needs Pillow. The lettering is in the website's fonts (website/fonts).
 """
-import base64
-import io
 import math
 from pathlib import Path
 
@@ -184,17 +181,6 @@ def tv_banner(scale: int) -> None:
     out.convert("RGB").save(folder / "banner.png", optimize=True)
 
 
-def website() -> None:
-    icon(64, fill=0.8).save(WEB / "favicon-64.png", optimize=True)
-    icon(180, radius=0, edge=False).convert("RGB").save(WEB / "apple-touch-icon.png", optimize=True)  # iOS rounds it
-    png = io.BytesIO()
-    icon(128).save(png, "PNG", optimize=True)
-    data = base64.b64encode(png.getvalue()).decode()
-    (WEB / "favicon.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" '
-                                     f'height="128"><image width="128" height="128" href="data:image/png;base64,{data}"/>'
-                                     '</svg>\n', encoding="utf-8")
-
-
 def play_store() -> None:
     """Google Play's store listing art: the 512 px icon (a full square: Play rounds its corners itself) and the
     1024 x 500 feature graphic, the TV banner's black and gold with a line about the app."""
@@ -233,9 +219,8 @@ def main():
     android_icon()
     for scale in (1, 2):
         tv_banner(scale)
-    website()
     play_store()
-    print("icons written to", assets, ICONS, RES, WEB, "and packaging/play")
+    print("icons written to", assets, ICONS, RES, "and packaging/play")
 
 
 if __name__ == "__main__":

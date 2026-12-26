@@ -182,6 +182,11 @@ The website lives in `website/` and is published in two places:
 * **https://omnipointer.mlife.ai/**, on Cloudflare Pages (project `omnipointer` in the Mlife account, which has the `mlife.ai` domain). `scripts\deploy-cloudflare.ps1` builds it from `website/` and the latest release with `scripts/make_site.py`, which adds `downloads/manifest.json` (each file's size, SHA-256 and release URL) and install scripts that download from the latest release. Its buttons download from the release too, so GitHub counts every download, and the page shows each file's count, summed over all releases (from the GitHub API, kept for 10 minutes in the browser). The site holds no app files itself: `_redirects` sends old links to `/downloads/<file>` to the release. It also writes the security headers (`_headers`, the same Content-Security-Policy as mlife.ai), and `website\404.html` makes unknown paths (such as scanners probing for `/.env`) return 404 instead of the home page. `release.ps1` runs it at the end of every release.
 * A copy on the NAS at home (http://10.0.0.18/omnipointer/), which serves the files itself.
 
+The public Sky/Fauna site is generated in the `mlife-site` checkout with Pillow and
+`python3 -B design/home-options/release.py omni ../OmniPointer/website`. Keep `website/site.js`, `help.html`
+(the detailed installation and troubleshooting guide), `privacy.html`, and `downloads/` in this repository's
+release flow. Only the public site uses the hummingbird; native icons are still built by `scripts/make_icons.py`.
+
 ```powershell
 .\scripts\build.ps1        # builds into website\downloads: the Windows app (.msi, portable .zip, single-file .exe),
                            # Android .apk, wheel, install scripts, source zip, plus manifest.json (sizes + SHA-256)
