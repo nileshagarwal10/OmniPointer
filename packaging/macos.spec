@@ -3,6 +3,7 @@
 # signing identity in the keychain; without it the app is signed ad hoc, and macOS asks for its permissions again
 # after every update).
 import os
+import subprocess
 
 from PyInstaller.utils.hooks import collect_submodules
 
@@ -21,7 +22,7 @@ a = Analysis([os.path.join(ROOT, "scripts", "entry.py")], pathex=[ROOT], datas=d
              excludes=["omnipointer.platforms.windows", "omnipointer.platforms.winclip"])
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="OmniPointer", console=False, argv_emulation=False,
-          target_arch="arm64", codesign_identity=SIGN)
+          target_arch="arm64")
 coll = COLLECT(exe, a.binaries, a.datas, name="OmniPointer")
 app = BUNDLE(
     coll, name="OmniPointer.app", icon=os.path.join(ROOT, "packaging", "icons", "OmniPointer.icns"),
@@ -39,3 +40,9 @@ app = BUNDLE(
                                           "network to share your mouse and keyboard with them.",
         "NSHumanReadableCopyright": "OmniPointer",
     })
+
+# PyInstaller signs the app ad hoc. Given a real identity it would also turn on the hardened runtime, which only Apple's
+# notarization needs: a hardened app may load only libraries signed by its own Apple team, and a self-made certificate
+# has no team, so macOS wouldn't let the app load its own Python and it would quit as soon as it opened.
+if SIGN:
+    subprocess.run(["codesign", "--force", "--sign", SIGN, app.name], check=True)
