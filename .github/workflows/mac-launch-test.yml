@@ -55,21 +55,26 @@ jobs:
           codesign --verify --deep --strict --verbose=2 /Applications/OmniPointer.app 2>&1 | tail -n 3 || true
 
       - name: 1. Open it while quarantined (the first launch, which Gatekeeper checks)
+        timeout-minutes: 4
         run: |
-          open /Applications/OmniPointer.app || echo "open failed with $?"
+          (open /Applications/OmniPointer.app; echo "open exited with $?") &
           sleep 15
           "$PY" .github/diag_mac.py 1-quarantined
 
       - name: 2. Open it after "Open Anyway"
+        timeout-minutes: 4
         run: |
+          pkill -x CoreServicesUIAgent || true   # Gatekeeper's dialog from step 1
+          pkill -x open || true
           pkill -f /Applications/OmniPointer.app || true
           sleep 2
           xattr -dr com.apple.quarantine /Applications/OmniPointer.app
-          open /Applications/OmniPointer.app || echo "open failed with $?"
+          (open /Applications/OmniPointer.app; echo "open exited with $?") &
           sleep 20
           "$PY" .github/diag_mac.py 2-approved
 
       - name: 3. Open it set to Join (as on a Mac that had joined a hub)
+        timeout-minutes: 4
         run: |
           printf 'quit\n' | nc -w 3 127.0.0.1 47813 || true
           sleep 5
@@ -77,11 +82,12 @@ jobs:
           mkdir -p ~/.omnipointer
           echo '{"mode": "join", "running": true, "code": "K7QX2-MZP9A", "host": ""}' > ~/.omnipointer/app.json
           echo '{"code": "K7QX2-MZP9A", "host": ""}' > ~/.omnipointer/client.json
-          open /Applications/OmniPointer.app || echo "open failed with $?"
+          (open /Applications/OmniPointer.app; echo "open exited with $?") &
           sleep 25
           "$PY" .github/diag_mac.py 3-joining
 
       - name: 4. Run its binary from Terminal (prints anything before its log starts)
+        timeout-minutes: 4
         run: |
           printf 'quit\n' | nc -w 3 127.0.0.1 47813 || true
           sleep 5

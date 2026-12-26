@@ -12,7 +12,10 @@ out.mkdir(exist_ok=True)
 
 
 def sh(cmd):
-    r = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+    try:
+        r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        return f"(timed out: {cmd})"
     return (r.stdout + r.stderr).strip()
 
 
