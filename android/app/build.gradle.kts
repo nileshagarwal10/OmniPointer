@@ -11,8 +11,8 @@ android {
         applicationId = "com.omnipointer.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.3.3"
+        versionCode = 9
+        versionName = "0.3.4"
     }
 
     // Two builds of the same app (src/full and src/play hold what differs):
