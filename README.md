@@ -81,9 +81,10 @@ It checks the download against the website's checksum, closes OmniPointer if it'
 curl -fsSL https://omnipointer.mlife.ai/downloads/install-macos-app.sh | bash
 ```
 
-Installed this way, it opens straight away. Or download **`OmniPointer-macOS.dmg`**, open it and drag OmniPointer to Applications. Downloaded with a browser, it isn't notarized by Apple, so the first time you open it macOS says *"Apple could not verify OmniPointer is free of malware"*: click **Done**, open *System Settings → Privacy & Security*, scroll down and click **Open Anyway** next to OmniPointer. Do this again after each update you download.
+Installed this way, it opens straight away. Or download **`OmniPointer-macOS.dmg`**, open it and drag OmniPointer to Applications. Downloaded with a browser, it isn't notarized by Apple, so the first time you open it macOS says *"Apple could not verify OmniPointer is free of malware"*: click **Done**, open *System Settings → Privacy & Security*, scroll down and click **Open Anyway** next to OmniPointer, confirm with your password or Touch ID, and choose **Open Anyway** again. Do this again after each update you download.
 * macOS asks to let OmniPointer **find devices on your local network**: click **Allow**, or it can't reach your other devices. If you clicked Don't Allow, the window shows **Local Network** under *macOS needs your OK*: turn OmniPointer on in *System Settings → Privacy & Security → Local Network*.
 * When you start sharing, OmniPointer asks for **Accessibility** and **Input Monitoring**. Turn on **OmniPointer** in both lists under *System Settings → Privacy & Security* (newer macOS calls Accessibility **Device Control and Data Access**), then press **Restart sharing** in its window. Updates keep these permissions.
+* OmniPointer 0.3.3 and earlier quit as soon as they opened on a Mac (they were signed with the hardened runtime, see [Website & releases](#website--releases)). Install 0.3.4 or later over it; settings and permissions are kept.
 
 Intel Macs, and the command line on any Mac (needs Python 3.10+):
 
