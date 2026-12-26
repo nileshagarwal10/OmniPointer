@@ -1,5 +1,6 @@
-# Temporary (branch ci/mac-launch-test): installs the released Mac app the way a person does, on fresh Macs, and
-# records what happens when it's opened: processes, windows, a screenshot, the app's log, crash reports, system log.
+# Temporary (branch ci/mac-launch-test): builds the Mac app from this branch on several macOS versions, installs it
+# with the Terminal command, opens it the way a double-click does, and checks what it shows in Join mode while macOS
+# hasn't let it on the local network yet.
 name: Mac app launch test
 
 on:
@@ -8,7 +9,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   launch:
@@ -16,90 +16,124 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, macos-26, xcode-27]
-        build:
-          - { version: v0.3.3, run: "51811667206" }
-          - { version: v0.3.1, run: "51080585879" }
-    name: ${{ matrix.build.version }} on ${{ matrix.os }}
+    name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    env:
-      GH_TOKEN: ${{ github.token }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
-      - name: This Mac
-        run: |
-          sw_vers; uname -m
-          spctl --status || true
-          python3 -m venv "$RUNNER_TEMP/v"
-          "$RUNNER_TEMP/v/bin/pip" install -q pyobjc-framework-Quartz
-          echo "PY=$RUNNER_TEMP/v/bin/python" >> "$GITHUB_ENV"
-
-      - name: Install the app as released (quarantined, like a browser download)
+      - name: Python from python.org (as in macos.yml)
         run: |
           set -euo pipefail
-          gh run download "${{ matrix.build.run }}" --repo "$GITHUB_REPOSITORY" --name OmniPointer-macOS --dir "$RUNNER_TEMP/dl"
-          shasum -a 256 "$RUNNER_TEMP/dl/OmniPointer-macOS.dmg"
-          q="0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)"
-          xattr -w com.apple.quarantine "$q" "$RUNNER_TEMP/dl/OmniPointer-macOS.dmg"
-          hdiutil attach -nobrowse -readonly -mountpoint /Volumes/OmniPointer "$RUNNER_TEMP/dl/OmniPointer-macOS.dmg"
-          ditto /Volumes/OmniPointer/OmniPointer.app /Applications/OmniPointer.app
-          hdiutil detach /Volumes/OmniPointer
-          xattr -rw com.apple.quarantine "$q" /Applications/OmniPointer.app
-          echo "--- signature"
-          codesign -dvvv /Applications/OmniPointer.app 2>&1 | grep -E "^(Identifier|Format|CodeDirectory|Authority|TeamIdentifier|Runtime|Timestamp|Signed Time)" || true
-          echo "--- entitlements"
-          codesign -d --entitlements - /Applications/OmniPointer.app 2>&1 || true
-          echo "--- Gatekeeper"
-          spctl -a -vvv -t exec /Applications/OmniPointer.app 2>&1 || true
-          codesign --verify --deep --strict --verbose=2 /Applications/OmniPointer.app 2>&1 | tail -n 3 || true
+          sw_vers
+          for v in $(curl -fsSL https://www.python.org/ftp/python/ | grep -oE '>3\.14\.[0-9]+/' | tr -d '>/' | sort -t. -k3 -nr); do
+            url="https://www.python.org/ftp/python/$v/python-$v-macos11.pkg"
+            if curl -fsIL "$url" > /dev/null; then break; fi
+          done
+          curl -fsSL -o "$RUNNER_TEMP/python.pkg" "$url"
+          sudo installer -pkg "$RUNNER_TEMP/python.pkg" -target /
+          /Library/Frameworks/Python.framework/Versions/3.14/bin/python3.14 -m venv "$RUNNER_TEMP/venv"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
 
-      - name: 1. Open it while quarantined (the first launch, which Gatekeeper checks)
-        timeout-minutes: 4
+      - name: Dependencies
         run: |
-          (open /Applications/OmniPointer.app; echo "open exited with $?") &
-          sleep 15
-          "$PY" .github/diag_mac.py 1-quarantined
+          python -m pip install --upgrade pip
+          python -m pip install . pyinstaller pyobjc-framework-Quartz
 
-      - name: 2. Open it after "Open Anyway"
-        timeout-minutes: 4
+      - name: Signing identity (as in macos.yml)
+        env:
+          P12: ${{ secrets.MACOS_CERT_P12 }}
+          P12_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
         run: |
-          pkill -x CoreServicesUIAgent || true   # Gatekeeper's dialog from step 1
-          pkill -x open || true
-          pkill -f /Applications/OmniPointer.app || true
+          set -euo pipefail
+          if [ -z "${P12:-}" ]; then echo "No MACOS_CERT_P12 secret: signing ad hoc."; exit 0; fi
+          kc="$RUNNER_TEMP/signing.keychain-db"
+          kc_pw="$(uuidgen)"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$kc_pw" "$kc"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "$kc_pw" "$kc"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kc_pw" "$kc" > /dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          security find-certificate -c "OmniPointer Self-Signed" -p "$kc" > "$RUNNER_TEMP/cert.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain \
+            "$RUNNER_TEMP/cert.pem" || echo "::warning::couldn't mark the certificate as trusted"
+          rm "$RUNNER_TEMP/cert.p12"
+          cp /usr/bin/true "$RUNNER_TEMP/sign-test"
+          if codesign --force --sign "OmniPointer Self-Signed" "$RUNNER_TEMP/sign-test"; then
+            echo "OMP_SIGN_IDENTITY=OmniPointer Self-Signed" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build and disk image
+        run: |
+          set -euo pipefail
+          export OMP_VERSION="$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          pyinstaller --noconfirm --clean packaging/macos.spec
+          mkdir "$RUNNER_TEMP/dmg"
+          cp -R dist/OmniPointer.app "$RUNNER_TEMP/dmg/"
+          ln -s /Applications "$RUNNER_TEMP/dmg/Applications"
+          hdiutil create -volname OmniPointer -srcfolder "$RUNNER_TEMP/dmg" -ov -format UDZO OmniPointer-macOS.dmg
+
+      - name: Serve it like the website
+        run: |
+          mkdir -p "$RUNNER_TEMP/site/downloads"
+          cp OmniPointer-macOS.dmg "$RUNNER_TEMP/site/downloads/"
+          printf '{"files": [{"name": "OmniPointer-macOS.dmg", "sha256": "%s"}]}\n' \
+            "$(shasum -a 256 OmniPointer-macOS.dmg | cut -d' ' -f1)" > "$RUNNER_TEMP/site/downloads/manifest.json"
+          nohup python -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/site" > /dev/null 2>&1 &
           sleep 2
-          xattr -dr com.apple.quarantine /Applications/OmniPointer.app
-          (open /Applications/OmniPointer.app; echo "open exited with $?") &
-          sleep 20
-          "$PY" .github/diag_mac.py 2-approved
+          curl -fsS http://127.0.0.1:8765/downloads/manifest.json
 
-      - name: 3. Open it set to Join (as on a Mac that had joined a hub)
-        timeout-minutes: 4
+      - name: A damaged download changes nothing
         run: |
-          printf 'quit\n' | nc -w 3 127.0.0.1 47813 || true
+          set -uo pipefail
+          cp -R "$RUNNER_TEMP/site" "$RUNNER_TEMP/bad"
+          printf '{"files": [{"name": "OmniPointer-macOS.dmg", "sha256": "%s"}]}\n' "$(printf 0%.0s $(seq 64))" \
+            > "$RUNNER_TEMP/bad/downloads/manifest.json"
+          (cd "$RUNNER_TEMP/bad" && nohup python -m http.server 8766 --bind 127.0.0.1 > /dev/null 2>&1 &)
+          sleep 2
+          if OMP_BASE=http://127.0.0.1:8766 bash installers/install-macos-app.sh; then echo "::error::installed anyway"; exit 1; fi
+          test ! -e /Applications/OmniPointer.app
+
+      - name: Install with the Terminal command, then update it while it runs (as in macos.yml)
+        run: |
+          set -euo pipefail
+          log="$HOME/.omnipointer/logs/omnipointer.log"
+          opened() {
+            for i in $(seq 60); do
+              reply="$(printf 'ping\n' | nc -G 2 -w 2 127.0.0.1 47813 2> /dev/null || true)"
+              if [[ "$reply" == omnipointer* ]]; then return 0; fi
+              sleep 1
+            done
+            echo "::error::the app didn't open"; cat "$log" || true; exit 1
+          }
+          OMP_BASE=http://127.0.0.1:8765 bash installers/install-macos-app.sh
+          if xattr -p com.apple.quarantine /Applications/OmniPointer.app > /dev/null 2>&1; then echo "::error::quarantined"; exit 1; fi
+          opened
           sleep 5
-          pkill -f /Applications/OmniPointer.app || true
+          python .github/diag_mac.py 1-installed
+          OMP_BASE=http://127.0.0.1:8765 bash installers/install-macos-app.sh
+          opened
+          test "$(grep -c "starting on" "$log")" -eq 2
+          grep -q "quitting" "$log"
+          printf 'quit\n' | nc -G 2 -w 3 127.0.0.1 47813 > /dev/null
+          for i in $(seq 30); do pgrep -f OmniPointer.app/Contents/MacOS/OmniPointer > /dev/null || break; sleep 1; done
+          if pgrep -f OmniPointer.app/Contents/MacOS/OmniPointer > /dev/null; then echo "::error::didn't quit"; exit 1; fi
+
+      - name: Open it in Join mode, as on a Mac that had joined a hub
+        run: |
           mkdir -p ~/.omnipointer
           echo '{"mode": "join", "running": true, "code": "K7QX2-MZP9A", "host": ""}' > ~/.omnipointer/app.json
           echo '{"code": "K7QX2-MZP9A", "host": ""}' > ~/.omnipointer/client.json
-          (open /Applications/OmniPointer.app; echo "open exited with $?") &
-          sleep 25
-          "$PY" .github/diag_mac.py 3-joining
-
-      - name: 4. Run its binary from Terminal (prints anything before its log starts)
-        timeout-minutes: 4
-        run: |
-          printf 'quit\n' | nc -w 3 127.0.0.1 47813 || true
-          sleep 5
-          pkill -f /Applications/OmniPointer.app || true
-          /Applications/OmniPointer.app/Contents/MacOS/OmniPointer > "$RUNNER_TEMP/stdout.txt" 2>&1 &
-          sleep 20
-          echo "--- its output"; cat "$RUNNER_TEMP/stdout.txt"
-          "$PY" .github/diag_mac.py 4-terminal
-          printf 'quit\n' | nc -w 3 127.0.0.1 47813 || true
+          open /Applications/OmniPointer.app
+          sleep 30
+          python .github/diag_mac.py 2-joining
+          grep -E "local network|Searching" ~/.omnipointer/logs/omnipointer.log | tail -n 5 || true
+          printf 'quit\n' | nc -G 2 -w 3 127.0.0.1 47813 > /dev/null || true
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: diag-${{ matrix.build.version }}-${{ matrix.os }}
+          name: diag-${{ matrix.os }}
           path: ${{ runner.temp }}/diag
