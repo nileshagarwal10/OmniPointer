@@ -8,7 +8,7 @@ import threading
 from . import config
 from .agent import Agent
 from .crypto import AuthError, client_handshake, derive_master, group_tag
-from .discovery import DISCOVERY_PORT, discover
+from .discovery import DISCOVERY_PORT, discover, keeps_off_lan
 from .hub import HUB_PORT
 from .platforms import get_backend
 
@@ -69,6 +69,7 @@ class Client:
         self.paused_hint = ""           # how to reconnect, added to the "disconnected" message
         self.hub_name = ""              # the hub it last connected to, and that hub's address
         self.hub_host = ""
+        self.lan_blocked = False        # macOS keeps this app off the local network (discovery.keeps_off_lan)
         self._stop = False
         self._manual = True             # the next hello comes from a user action, not a retry
         self._wake = asyncio.Event()
@@ -88,9 +89,12 @@ class Client:
                 continue
             host, port = self.host, self.port
             if not host:
-                found = await self._unless_woken(_on_daemon_thread(discover, tag, 2.5, self.discovery_port))
+                seen = {}
+                found = await self._unless_woken(_on_daemon_thread(discover, tag, 2.5, self.discovery_port, seen))
                 if found is _WOKEN:
                     continue   # stop(), pause() or resume() came first
+                self._set_lan_blocked(bool(not found and seen.get("lan") and not seen.get("sent")
+                                           and keeps_off_lan(seen.get("error"))))
                 if not found:
                     log.info("Searching for the hub of this group on the LAN...")
                     await self._sleep(delay)
@@ -111,6 +115,8 @@ class Client:
             except (OSError, asyncio.IncompleteReadError, asyncio.TimeoutError) as e:
                 if self.paused or self._stop:
                     continue
+                if keeps_off_lan(e):
+                    self._set_lan_blocked(True)
                 log.warning("Connection to %s:%s lost: %s", host, port, e or type(e).__name__)
             if once or self._stop:
                 break
@@ -124,6 +130,15 @@ class Client:
         except asyncio.TimeoutError:
             pass
         self._wake.clear()
+
+    def _set_lan_blocked(self, blocked: bool):
+        if blocked and not self.lan_blocked:
+            log.warning("macOS isn't letting OmniPointer on the local network, so it can't reach the hub: choose "
+                        "Allow when macOS asks to find devices on local networks, or turn on OmniPointer in System "
+                        "Settings → Privacy & Security → Local Network")
+        elif self.lan_blocked and not blocked:
+            log.info("macOS lets OmniPointer on the local network now")
+        self.lan_blocked = blocked
 
     async def _unless_woken(self, fut):
         """fut's result, or _WOKEN if pause(), resume() or stop() comes first."""
@@ -187,6 +202,7 @@ class Client:
                 raise AuthError("unexpected reply")
             log.info("Connected to hub '%s' at %s:%s", welcome.get("name"), host, port)
             self.hub_name, self.hub_host = str(welcome.get("name") or "the hub")[:64], host
+            self._set_lan_blocked(False)
             self.connected.set()
             if self.want_controller:
                 ch.send({"t": "request_controller"})

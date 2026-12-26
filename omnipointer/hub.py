@@ -13,7 +13,7 @@ from . import files as F
 from . import snapshot as snap
 from .agent import Agent, fits
 from .crypto import AuthError, derive_master, group_tag, server_handshake
-from .discovery import DISCOVERY_PORT, start_responder
+from .discovery import DISCOVERY_PORT, MAC, lan_blocked_now, start_responder
 from .layout import CAPTURE_DESKTOP, CAPTURE_NONE, CAPTURE_TRACKPAD, Device, Placement, Router
 from .platforms import get_backend
 from .tvinput import ADB_PORT, TvInput
@@ -106,6 +106,7 @@ class Hub:
         self._clip_at = {}        # dev_id -> when the hub last gave it copied text
         self.xfers = {}           # transfer id -> state of a file transfer the hub relays
         self.last_desktop = None  # the computer the pointer was on last: where a phone's shared files go
+        self.lan_blocked = False  # macOS keeps the hub off the local network (_watch_lan)
 
     # ----------------------------------------------------------- lifecycle
     async def start(self):
@@ -140,12 +141,28 @@ class Hub:
         self._tasks.append(asyncio.create_task(self._watch_monitors()))
         self._tasks.append(asyncio.create_task(self._watchdog()))
         self._tasks.append(asyncio.create_task(self._snapshots()))
+        if MAC and self.discovery:
+            self._tasks.append(asyncio.create_task(self._watch_lan()))
         self._save_state()
 
     @property
     def ui_url(self) -> str:
         host = "127.0.0.1" if self.ui_bind in ("0.0.0.0", "") else self.ui_bind
         return f"http://{host}:{self.ui_port}/?t={self.ui_token}"
+
+    async def _watch_lan(self):
+        """macOS: whether it lets the hub on the local network. Without that, devices can't find the hub by
+        themselves (they can still join with its IP address)."""
+        while True:
+            blocked = await self.loop.run_in_executor(None, lan_blocked_now)
+            if blocked and not self.lan_blocked:
+                log.warning("macOS isn't letting OmniPointer on the local network, so devices can't find this hub: "
+                            "choose Allow when macOS asks to find devices on local networks, or turn on OmniPointer "
+                            "in System Settings → Privacy & Security → Local Network")
+            elif self.lan_blocked and not blocked:
+                log.info("macOS lets OmniPointer on the local network now")
+            self.lan_blocked = blocked
+            await asyncio.sleep(5)
 
     async def stop(self):
         for t in self._tasks:

@@ -2,15 +2,43 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import json
 import logging
 import socket
+import sys
 import threading
 import time
 
 log = logging.getLogger("omnipointer.discovery")
 
 DISCOVERY_PORT = 47810
+MAC = sys.platform == "darwin"
+
+
+def keeps_off_lan(err) -> bool:
+    """Whether a failed send is macOS keeping this app off the local network. Until the person chooses Allow when
+    macOS asks to let it find devices on local networks (and for good after Don't Allow, until they turn it on in
+    Privacy & Security → Local Network), every packet to the local network fails with "No route to host"."""
+    return MAC and isinstance(err, OSError) and err.errno == errno.EHOSTUNREACH
+
+
+def lan_blocked_now() -> bool:
+    """macOS only: whether it keeps this app off the local network right now. Connecting a UDP socket to an address
+    on the network sends nothing, but macOS refuses it while it hasn't let the app on the network, and the first
+    time, that brings up its question."""
+    if not MAC:
+        return False
+    ip = local_ip_toward("192.0.2.1")
+    if not ip or ip.startswith(("127.", "0.")):
+        return False   # no network at all, so nothing to keep it off
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            s.connect((".".join(ip.split(".")[:3] + ["255"]), DISCOVERY_PORT))
+    except OSError as e:
+        return keeps_off_lan(e)
+    return False
 
 
 class DiscoveryResponder(asyncio.DatagramProtocol):
@@ -92,22 +120,32 @@ def _broadcast_addresses():
     return addrs
 
 
-def discover(tag: str, timeout: float = 2.5, port: int = DISCOVERY_PORT):
-    """Blocking: return (ip, info) of the hub for this group, or None."""
+def discover(tag: str, timeout: float = 2.5, port: int = DISCOVERY_PORT, seen: dict | None = None):
+    """Blocking: return (ip, info) of the hub for this group, or None. A `seen` dict gets "lan" (this computer has
+    an address on a local network), "sent" (the packets that went out to it) and "error" (the last error sending
+    one)."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
     if hasattr(socket, "SIO_UDP_CONNRESET"):
         sock.ioctl(socket.SIO_UDP_CONNRESET, False)  # Windows: ignore ICMP "port unreachable"
     sock.settimeout(0.5)
     payload = json.dumps({"t": "discover", "g": tag}).encode()
+    seen = {} if seen is None else seen
+    seen.setdefault("sent", 0)
     deadline = time.monotonic() + timeout
     try:
         while time.monotonic() < deadline:
             for addr in _broadcast_addresses() | {"127.0.0.1"}:
+                if addr not in ("127.0.0.1", "255.255.255.255"):
+                    seen["lan"] = True
                 try:
                     sock.sendto(payload, (addr, port))
-                except OSError:
-                    pass
+                except OSError as e:
+                    if addr != "127.0.0.1":
+                        seen["error"] = e
+                else:
+                    if addr != "127.0.0.1":
+                        seen["sent"] += 1
             try:
                 while True:
                     data, (ip, _) = sock.recvfrom(4096)

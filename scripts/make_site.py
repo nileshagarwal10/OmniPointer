@@ -22,7 +22,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SCRIPTS = ("install-windows.ps1", "setup-android.ps1", "install-macos.sh", "install-linux.sh")
+SCRIPTS = ("install-windows.ps1", "setup-android.ps1", "install-macos.sh", "install-macos-app.sh", "install-linux.sh")
+NEEDS = {"install-macos.sh": ".whl", "install-linux.sh": ".whl", "install-macos-app.sh": "OmniPointer-macOS.dmg"}
 
 
 def bake(template: str, site_url: str, files_url: str, wheel: str) -> str:
@@ -70,8 +71,8 @@ def build(repo: str, site_url: str, release: dict, out: Path) -> dict:
     if tag:
         files_url = f"https://github.com/{repo}/releases/download/{tag}"
         for name in SCRIPTS:
-            if name.endswith(".sh") and not wheel:
-                continue   # the shell installers install the wheel
+            if name in NEEDS and not any(a["name"].endswith(NEEDS[name]) for a in assets):
+                continue   # it installs a file this release doesn't have
             text = bake((ROOT / "installers" / name).read_text(encoding="utf-8"), site_url, files_url, wheel)
             if name.endswith(".sh"):
                 text = text.replace("\r\n", "\n")

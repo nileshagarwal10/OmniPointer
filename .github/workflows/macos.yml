@@ -144,6 +144,43 @@ jobs:
           hdiutil create -volname OmniPointer -srcfolder "$RUNNER_TEMP/dmg" -ov -format UDZO OmniPointer-macOS.dmg
           shasum -a 256 OmniPointer-macOS.dmg
 
+      - name: Install it with the Terminal command, open it as a double-click does, then update it
+        run: |
+          set -euo pipefail
+          # The website, as far as installers/install-macos-app.sh can tell
+          mkdir -p "$RUNNER_TEMP/site/downloads"
+          cp OmniPointer-macOS.dmg "$RUNNER_TEMP/site/downloads/"
+          printf '{"files": [{"name": "OmniPointer-macOS.dmg", "sha256": "%s"}]}\n' \
+            "$(shasum -a 256 OmniPointer-macOS.dmg | cut -d' ' -f1)" > "$RUNNER_TEMP/site/downloads/manifest.json"
+          python -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/site" > /dev/null 2>&1 &
+          server=$!
+          for i in $(seq 20); do curl -fsS -o /dev/null http://127.0.0.1:8765/downloads/manifest.json && break; sleep 0.5; done
+          log="$HOME/.omnipointer/logs/omnipointer.log"   # opened by macOS, the app has the real home folder
+          opened() {
+            for i in $(seq 60); do
+              reply="$(printf 'ping\n' | nc -G 2 -w 2 127.0.0.1 47813 2> /dev/null || true)"
+              if [[ "$reply" == omnipointer* ]]; then return 0; fi
+              sleep 1
+            done
+            echo "::error::the app didn't open"; cat "$log" || true; exit 1
+          }
+          OMP_BASE=http://127.0.0.1:8765 bash installers/install-macos-app.sh
+          test -d /Applications/OmniPointer.app
+          if xattr -p com.apple.quarantine /Applications/OmniPointer.app > /dev/null 2>&1; then
+            echo "::error::the installed app is quarantined, so macOS would warn about it"; exit 1
+          fi
+          opened
+          OMP_BASE=http://127.0.0.1:8765 bash installers/install-macos-app.sh   # an update, while it runs
+          opened
+          test "$(grep -c "starting on" "$log")" -eq 2
+          grep -q "quitting" "$log"
+          printf 'quit\n' | nc -G 2 -w 3 127.0.0.1 47813 > /dev/null
+          for i in $(seq 30); do pgrep -f OmniPointer.app/Contents/MacOS/OmniPointer > /dev/null || break; sleep 1; done
+          if pgrep -f OmniPointer.app/Contents/MacOS/OmniPointer > /dev/null; then echo "::error::the app didn't quit"; exit 1; fi
+          cat "$log"
+          if grep -q "Traceback" "$log"; then echo "::error::the app logged an error"; exit 1; fi
+          kill "$server"
+
       - uses: actions/upload-artifact@v4
         with:
           name: OmniPointer-macOS

@@ -7,6 +7,7 @@ import sys
 import tempfile
 import textwrap
 import time
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -252,6 +253,28 @@ class WindowTests(unittest.TestCase):
                 control.close()
             self.assertFalse(gui.ask_running_app("show"))
         self.root.destroy()
+
+    def test_a_mac_kept_off_the_network_shows_where_to_allow_it(self):
+        from omnipointer import gui
+
+        mac = types.ModuleType("omnipointer.platforms.macos")
+        mac.missing_permissions = lambda request=False: []   # Accessibility and Input Monitoring are allowed
+        rt = runtime.Runtime(backend_factory=lambda: FakeBackend([(0, 0, 1920, 1080)]),
+                             hub_options={"port": free_port(), "ui_port": free_port(), "discovery": False})
+        with mock.patch.object(gui, "MAC", True), mock.patch.dict(sys.modules, {"omnipointer.platforms.macos": mac}):
+            app = gui.App(self.root, rt)
+            snap = {"mode": "join", "code": "K7QX2-MZP9A", "connected": False, "paused": False, "hub_name": "",
+                    "lan_blocked": True}
+            app._render(snap)
+            self.assertEqual(app.perm.winfo_manager(), "pack")
+            self.assertEqual(app._perm_frames["Local Network"].winfo_manager(), "pack")
+            self.assertEqual(app.perm_rows["Local Network"].cget("text"), "\u2717")
+            self.assertIn("Local Network", app.detail.cget("text"))
+            app._render(dict(snap, lan_blocked=False))
+            self.assertEqual(app.perm.winfo_manager(), "")
+            self.assertEqual(app._perm_frames["Local Network"].winfo_manager(), "")
+            self.assertIn("running as the hub", app.detail.cget("text"))
+            app.quit()
 
 
 @unittest.skipUnless(sys.platform == "win32", "Windows sign-in entry")
