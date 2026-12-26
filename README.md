@@ -75,8 +75,14 @@ irm https://omnipointer.mlife.ai/downloads/install-windows.ps1 | iex
 It checks the download against the website's checksum, closes OmniPointer if it's running, installs the MSI and opens OmniPointer again, which picks up where it left off (Host or Join). It also replaces installs made by its versions before 0.3.0.
 `OmniPointer.exe` is the app; `OmniPointer.com` next to it is the command line, so `omnipointer host` in a terminal works too. Also on the website: `OmniPointer-Windows-x64-portable.zip` (unzip and run `OmniPointer.exe`) and the single-file command-line `OmniPointer-Windows-x64.exe`. Only use the single file on personal PCs: it unpacks DLLs into `%TEMP%`, and Application Control policies on managed PCs block that with *"Bad Image … ucrtbase.dll (0xc0e90002)"*.
 
-**macOS 11+ (Apple Silicon)**: download **`OmniPointer-macOS.dmg`**, open it and drag OmniPointer to Applications.
-* The first time you open it, macOS says it can't check the app for malicious software (it isn't notarized by Apple). Open *System Settings → Privacy & Security*, scroll down and click **Open Anyway** next to OmniPointer. Do this again after each update you download.
+**macOS 11+ (Apple Silicon)**: install or update the app from Terminal. It checks the download against the website's checksum, closes a running OmniPointer, puts the new one in Applications and opens it:
+
+```bash
+curl -fsSL https://omnipointer.mlife.ai/downloads/install-macos-app.sh | bash
+```
+
+Installed this way, it opens straight away. Or download **`OmniPointer-macOS.dmg`**, open it and drag OmniPointer to Applications. Downloaded with a browser, it isn't notarized by Apple, so the first time you open it macOS says *"Apple could not verify OmniPointer is free of malware"*: click **Done**, open *System Settings → Privacy & Security*, scroll down and click **Open Anyway** next to OmniPointer. Do this again after each update you download.
+* macOS asks to let OmniPointer **find devices on your local network**: click **Allow**, or it can't reach your other devices. If you clicked Don't Allow, the window shows **Local Network** under *macOS needs your OK*: turn OmniPointer on in *System Settings → Privacy & Security → Local Network*.
 * When you start sharing, OmniPointer asks for **Accessibility** and **Input Monitoring**. Turn on **OmniPointer** in both lists under *System Settings → Privacy & Security* (newer macOS calls Accessibility **Device Control and Data Access**), then press **Restart sharing** in its window. Updates keep these permissions.
 
 Intel Macs, and the command line on any Mac (needs Python 3.10+):
@@ -238,5 +244,5 @@ Layout of the code:
 * Android has no public API to inject a real mouse, so clicks are tap gestures and typing goes through accessibility. Some apps and games ignore these.
 * Android and Fire TV can't be the **hub**. A phone can be the **controller** through the trackpad screen. Fire TV is a target only.
 * Discovery assumes broadcast works on your Wi-Fi. If it doesn't (guest networks, client isolation), use `--host <hub-ip>`.
-* The apps aren't signed by a certificate authority: Windows SmartScreen and macOS Gatekeeper warn the first time (see Install). The Mac app is built for Apple Silicon; Intel Macs use the install script.
+* The apps aren't signed by a certificate authority: Windows SmartScreen and macOS Gatekeeper warn the first time you open a downloaded copy (see Install; the Mac's Terminal install avoids the warning). The Mac app is built for Apple Silicon; Intel Macs use the install script.
 * **Add a phone or TV** needs ADB debugging on the device. Phones also need Google's `adb` tool, which is downloaded from Google the first time.
