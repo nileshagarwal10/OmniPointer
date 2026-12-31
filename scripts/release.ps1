@@ -19,7 +19,7 @@
 #>
 param(
     [string]$NotesFile,
-    [string]$Repo = "nileshagarwal10/OmniPointer",
+    [string]$Repo = "nileshagarwal/OmniPointer",
     [string]$SiteUrl = "https://omnipointer.mlife.ai",
     [string]$NasUrl = "http://10.0.0.18/omnipointer",
     [switch]$SkipMac,

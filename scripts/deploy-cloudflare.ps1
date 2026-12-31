@@ -16,7 +16,7 @@
   .\scripts\deploy-cloudflare.ps1
 #>
 param(
-    [string]$Repo = "nileshagarwal10/OmniPointer",
+    [string]$Repo = "nileshagarwal/OmniPointer",
     [string]$SiteUrl = "https://omnipointer.mlife.ai",
     [string]$Project = "omnipointer",
     [string]$AccountId = "67d1df19f49b22bbb238e399eed22b09",   # the Mlife account

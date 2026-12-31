@@ -1,22 +1,22 @@
 # OmniPointer
 
 [![Website](https://img.shields.io/badge/website-download-bd9647)](https://omnipointer.mlife.ai/)
-[![Latest release](https://img.shields.io/github/v/release/nileshagarwal10/OmniPointer)](https://github.com/nileshagarwal10/OmniPointer/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/nileshagarwal10/OmniPointer/total)](https://github.com/nileshagarwal10/OmniPointer/releases)
+[![Latest release](https://img.shields.io/github/v/release/nileshagarwal/OmniPointer)](https://github.com/nileshagarwal/OmniPointer/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/total)](https://github.com/nileshagarwal/OmniPointer/releases)
 
 Use **one mouse, keyboard and clipboard across all your devices over Wi-Fi**: Windows, macOS, Linux, Android phones/tablets, and Fire TV / Android TV.
 It works like Mouse Without Borders, but across platforms. Move the pointer past the edge of one screen and it appears on the next device. The keyboard and the clipboard follow the pointer, so you copy on one device and paste on the next, and you can send files to any device.
 
-**Download** from the website, **https://omnipointer.mlife.ai/**, or from the [latest release](https://github.com/nileshagarwal10/OmniPointer/releases/latest), then see [Install](#install) and [Use](#use):
+**Download** from the website, **https://omnipointer.mlife.ai/**, or from the [latest release](https://github.com/nileshagarwal/OmniPointer/releases/latest), then see [Install](#install) and [Use](#use):
 
 | Download | For | Downloads |
 |---|---|---|
-| [OmniPointer-Windows.msi](https://github.com/nileshagarwal10/OmniPointer/releases/latest/download/OmniPointer-Windows.msi) | Windows 10 / 11 (x64): the installer | ![](https://img.shields.io/github/downloads/nileshagarwal10/OmniPointer/OmniPointer-Windows.msi?displayAssetName=false&label=) |
-| [OmniPointer-Windows-x64-portable.zip](https://github.com/nileshagarwal10/OmniPointer/releases/latest/download/OmniPointer-Windows-x64-portable.zip) | Windows, portable: unzip and run | ![](https://img.shields.io/github/downloads/nileshagarwal10/OmniPointer/OmniPointer-Windows-x64-portable.zip?displayAssetName=false&label=) |
-| [OmniPointer-Windows-x64.exe](https://github.com/nileshagarwal10/OmniPointer/releases/latest/download/OmniPointer-Windows-x64.exe) | Windows, single-file command line | ![](https://img.shields.io/github/downloads/nileshagarwal10/OmniPointer/OmniPointer-Windows-x64.exe?displayAssetName=false&label=) |
-| [OmniPointer-macOS.dmg](https://github.com/nileshagarwal10/OmniPointer/releases/latest/download/OmniPointer-macOS.dmg) | macOS 11+ on Apple Silicon | ![](https://img.shields.io/github/downloads/nileshagarwal10/OmniPointer/OmniPointer-macOS.dmg?displayAssetName=false&label=) |
-| [OmniPointer-Android.apk](https://github.com/nileshagarwal10/OmniPointer/releases/latest/download/OmniPointer-Android.apk) | Android 8+ phones and tablets, Fire TV, Android TV (the desktop apps include it) | ![](https://img.shields.io/github/downloads/nileshagarwal10/OmniPointer/OmniPointer-Android.apk?displayAssetName=false&label=) |
-| [OmniPointer-source.zip](https://github.com/nileshagarwal10/OmniPointer/releases/latest/download/OmniPointer-source.zip) | The source code | ![](https://img.shields.io/github/downloads/nileshagarwal10/OmniPointer/OmniPointer-source.zip?displayAssetName=false&label=) |
+| [OmniPointer-Windows.msi](https://github.com/nileshagarwal/OmniPointer/releases/latest/download/OmniPointer-Windows.msi) | Windows 10 / 11 (x64): the installer | ![](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/OmniPointer-Windows.msi?displayAssetName=false&label=) |
+| [OmniPointer-Windows-x64-portable.zip](https://github.com/nileshagarwal/OmniPointer/releases/latest/download/OmniPointer-Windows-x64-portable.zip) | Windows, portable: unzip and run | ![](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/OmniPointer-Windows-x64-portable.zip?displayAssetName=false&label=) |
+| [OmniPointer-Windows-x64.exe](https://github.com/nileshagarwal/OmniPointer/releases/latest/download/OmniPointer-Windows-x64.exe) | Windows, single-file command line | ![](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/OmniPointer-Windows-x64.exe?displayAssetName=false&label=) |
+| [OmniPointer-macOS.dmg](https://github.com/nileshagarwal/OmniPointer/releases/latest/download/OmniPointer-macOS.dmg) | macOS 11+ on Apple Silicon | ![](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/OmniPointer-macOS.dmg?displayAssetName=false&label=) |
+| [OmniPointer-Android.apk](https://github.com/nileshagarwal/OmniPointer/releases/latest/download/OmniPointer-Android.apk) | Android 8+ phones and tablets, Fire TV, Android TV (the desktop apps include it) | ![](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/OmniPointer-Android.apk?displayAssetName=false&label=) |
+| [OmniPointer-source.zip](https://github.com/nileshagarwal/OmniPointer/releases/latest/download/OmniPointer-source.zip) | The source code | ![](https://img.shields.io/github/downloads/nileshagarwal/OmniPointer/OmniPointer-source.zip?displayAssetName=false&label=) |
 
 The Python package (`omnipointer-<version>-py3-none-any.whl`, for Linux and the command line) is on the website and the release page. The counts are GitHub's, for all releases; the website's buttons download from the release, so its downloads are in them.
 
@@ -85,6 +85,7 @@ Installed this way, it opens straight away. Or download **`OmniPointer-macOS.dmg
 * macOS asks to let OmniPointer **find devices on your local network**: click **Allow**, or it can't reach your other devices. If you clicked Don't Allow, the window shows **Local Network** under *macOS needs your OK*: turn OmniPointer on in *System Settings → Privacy & Security → Local Network*.
 * When you start sharing, OmniPointer asks for **Accessibility** and **Input Monitoring**. Turn on **OmniPointer** in both lists under *System Settings → Privacy & Security* (newer macOS calls Accessibility **Device Control and Data Access**), then press **Restart sharing** in its window. Updates keep these permissions.
 * Copies of the Mac app downloaded before the fix of 26 December 2026 quit as soon as they opened (they were signed with the hardened runtime, see [Website & releases](#website--releases)). Install it again over the old one; settings and permissions are kept.
+* Copies downloaded before 31 December 2026 left the Mac's own cursor showing at the edge while the pointer worked on another device. Install it again over the old one.
 
 Intel Macs, and the command line on any Mac (needs Python 3.10+):
 
