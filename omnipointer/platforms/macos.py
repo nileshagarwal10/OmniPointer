@@ -242,8 +242,9 @@ class MacBackend(Backend):
     def set_grab(self, on, warp=None):
         if on and not self._grabbed:
             self._grabbed = True
+            self._park_cursor()
             Q.CGAssociateMouseAndMouseCursorPosition(False)
-            self._hide_cursor(True)   # frozen at the edge it left by, it would still show beside the other device's
+            self._hide_cursor(True)   # frozen, it would still show beside the other device's
         elif not on:
             was = self._grabbed
             self._grabbed = False
@@ -254,6 +255,20 @@ class MacBackend(Backend):
                 Q.CGAssociateMouseAndMouseCursorPosition(True)
                 self._edge_hold = True   # don't bounce straight back across the same edge
             self._hide_cursor(False)     # after the warp, so it never flashes at the old edge
+
+    @staticmethod
+    def _park_cursor():
+        """Moves the cursor to the middle of the main display while the pointer is on another device.
+
+        It leaves by an edge, and macOS won't let a background app hide it over the menu bar or the Dock there.
+        The release warps it to where the pointer comes back.
+        """
+        try:
+            b = Q.CGDisplayBounds(Q.CGMainDisplayID())
+            Q.CGWarpMouseCursorPosition((b.origin.x + b.size.width / 2, b.origin.y + b.size.height / 2))
+            Q.CGAssociateMouseAndMouseCursorPosition(True)   # ends the pause in local input a warp starts
+        except Exception:
+            log.exception("cursor park")
 
     def _hide_cursor(self, hide):
         with self._cursor_lock:

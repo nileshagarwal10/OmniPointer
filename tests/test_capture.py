@@ -293,7 +293,8 @@ class MacTapTests(unittest.TestCase):
         calls = self.q.cursor_calls
         self.b.set_grab(True)
         self.b.set_grab(True)                       # a repeated grab must not stack another hide
-        self.assertEqual(calls, [("associate", False), "hide"])
+        # parked mid-screen first: macOS won't hide it over the menu bar or the Dock, the edges it leaves by
+        self.assertEqual(calls, [("warp", (720.0, 450.0)), ("associate", True), ("associate", False), "hide"])
         calls.clear()
         self.b.set_grab(False, warp=(1439, 300))    # shown only after the warp, so it never flashes at the old edge
         self.b.set_grab(False)                      # a repeated release must not over-show
