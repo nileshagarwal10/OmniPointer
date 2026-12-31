@@ -40,6 +40,11 @@ _UP = {"left": Q.kCGEventLeftMouseUp, "right": Q.kCGEventRightMouseUp}
 _DRAG = {"left": Q.kCGEventLeftMouseDragged, "right": Q.kCGEventRightMouseDragged}
 _BTN_NUM = {"left": 0, "right": 1, "middle": 2, "x1": 3, "x2": 4}
 
+# macOS shows the cursor again whenever an app comes to the front, even while another app hides it, so while the
+# pointer is on another device the cursor is checked this often and hidden again, up to this many times per visit.
+_CURSOR_CHECK_EVERY = 0.1
+_MAX_CURSOR_HIDES = 50
+
 
 def _monitors():
     err, ids, count = Q.CGGetActiveDisplayList(16, None, None)
@@ -124,7 +129,10 @@ class MacBackend(Backend):
         self._mons_at = time.monotonic()
         self._edge = EdgeThrottle()
         self._pos = (0.0, 0.0)
-        self._cursor_hidden = False   # hide/show calls are counted by macOS, so ours must stay paired
+        self._cursor_hidden = False
+        self._cursor_hides = 0        # macOS counts hide calls: each one needs a show
+        self._cursor_lock = threading.Lock()
+        self._cursor_watch = None     # set to stop the thread that hides the cursor again
         self._mods = set()
         self._last_click = (None, 0.0, (0, 0), 0)
         self._scroll_acc = [0.0, 0.0]
@@ -212,10 +220,17 @@ class MacBackend(Backend):
         ready = threading.Event()
         self._thread = threading.Thread(target=self._tap_thread, args=(ready,), name="omp-tap", daemon=True)
         self._thread.start()
+        if self._cursor_watch is None:
+            self._cursor_watch = threading.Event()
+            threading.Thread(target=self._watch_cursor, args=(self._cursor_watch,), name="omp-cursor",
+                             daemon=True).start()
         ready.wait(5)
 
     def stop_capture(self):
         self.set_grab(False)
+        if self._cursor_watch is not None:
+            self._cursor_watch.set()
+            self._cursor_watch = None
         self._cb = None
         if self._runloop is not None:
             Q.CFRunLoopStop(self._runloop)
@@ -241,13 +256,45 @@ class MacBackend(Backend):
             self._hide_cursor(False)     # after the warp, so it never flashes at the old edge
 
     def _hide_cursor(self, hide):
-        if hide == self._cursor_hidden:
-            return
-        self._cursor_hidden = hide
-        try:
-            (Q.CGDisplayHideCursor if hide else Q.CGDisplayShowCursor)(Q.CGMainDisplayID())
-        except Exception:
-            log.exception("cursor %s", "hide" if hide else "show")
+        with self._cursor_lock:
+            if hide == self._cursor_hidden:
+                return
+            self._cursor_hidden = hide
+            try:
+                if hide:
+                    Q.CGDisplayHideCursor(Q.CGMainDisplayID())
+                    self._cursor_hides = 1
+                else:
+                    # One show per hide; macOS ignores shows beyond its count, so a hide it already undid is harmless.
+                    for _ in range(self._cursor_hides):
+                        Q.CGDisplayShowCursor(Q.CGMainDisplayID())
+                    self._cursor_hides = 0
+            except Exception:
+                log.exception("cursor %s", "hide" if hide else "show")
+
+    def _rehide_cursor(self) -> bool:
+        """Hides the cursor again if macOS showed it while the pointer is away (another app came to the front)."""
+        with self._cursor_lock:
+            if not self._cursor_hidden or self._cursor_hides >= _MAX_CURSOR_HIDES:
+                return False
+            try:
+                if not Q.CGCursorIsVisible():
+                    return False
+                Q.CGDisplayHideCursor(Q.CGMainDisplayID())
+            except Exception:
+                log.exception("cursor hide again")
+                return False
+            self._cursor_hides += 1
+            if self._cursor_hides == 2:
+                log.info("macOS showed this Mac's cursor while the pointer is on another device; hid it again")
+            elif self._cursor_hides == _MAX_CURSOR_HIDES:
+                log.warning("macOS keeps showing this Mac's cursor; it stays visible until the pointer is back")
+            return True
+
+    def _watch_cursor(self, stop):
+        while not stop.wait(_CURSOR_CHECK_EVERY):
+            if self._cursor_hidden:
+                self._rehide_cursor()
 
     def _tap_thread(self, ready):
         types = list(_MOVE_TYPES) + list(_BTN_TYPES) + [

@@ -228,6 +228,8 @@ def _fake_quartz():
     q.CGWarpMouseCursorPosition = lambda p: q.cursor_calls.append(("warp", tuple(p)))
     q.CGDisplayHideCursor = lambda d: q.cursor_calls.append("hide")
     q.CGDisplayShowCursor = lambda d: q.cursor_calls.append("show")
+    q.cursor_visible = False
+    q.CGCursorIsVisible = lambda: q.cursor_visible
     return q
 
 
@@ -299,6 +301,27 @@ class MacTapTests(unittest.TestCase):
         calls.clear()
         self.b.set_grab(False)                      # never grabbed: nothing to show
         self.assertEqual(calls, [])
+
+    def test_a_cursor_macos_shows_again_while_away_is_hidden_again_and_shown_once_back(self):
+        q, calls = self.q, self.q.cursor_calls
+        q.cursor_visible = True
+        self.assertFalse(self.b._rehide_cursor())   # the pointer is on the Mac: its cursor should show
+        self.b.set_grab(True)
+        q.cursor_visible = False
+        self.assertFalse(self.b._rehide_cursor())   # still hidden: nothing to do
+        q.cursor_visible = True                     # another app came to the front, and macOS showed it
+        self.assertTrue(self.b._rehide_cursor())
+        self.assertTrue(self.b._rehide_cursor())
+        calls.clear()
+        self.b.set_grab(False)
+        self.assertEqual(calls.count("show"), 3)    # macOS counts the hides: one show each, or it stays hidden
+        limit = sys.modules["omnipointer.platforms.macos"]._MAX_CURSOR_HIDES
+        self.b.set_grab(True)
+        while self.b._rehide_cursor():              # macOS keeps showing it: the hides stop at the limit
+            pass
+        calls.clear()
+        self.b.set_grab(False)
+        self.assertEqual(calls.count("show"), limit)
 
     def test_edge_only_without_held_button(self):
         q = self.q

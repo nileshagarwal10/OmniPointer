@@ -85,7 +85,7 @@ Installed this way, it opens straight away. Or download **`OmniPointer-macOS.dmg
 * macOS asks to let OmniPointer **find devices on your local network**: click **Allow**, or it can't reach your other devices. If you clicked Don't Allow, the window shows **Local Network** under *macOS needs your OK*: turn OmniPointer on in *System Settings → Privacy & Security → Local Network*.
 * When you start sharing, OmniPointer asks for **Accessibility** and **Input Monitoring**. Turn on **OmniPointer** in both lists under *System Settings → Privacy & Security* (newer macOS calls Accessibility **Device Control and Data Access**), then press **Restart sharing** in its window. Updates keep these permissions.
 * Copies of the Mac app downloaded before the fix of 26 December 2026 quit as soon as they opened (they were signed with the hardened runtime, see [Website & releases](#website--releases)). Install it again over the old one; settings and permissions are kept.
-* Copies downloaded before 31 December 2026 left the Mac's own cursor showing at the edge while the pointer worked on another device. Install it again over the old one.
+* OmniPointer 0.3.5 and earlier (**OmniPointer → About OmniPointer** shows the version) left the Mac's own cursor on screen while the pointer worked on another device: 0.3.4 and earlier never hid it, and 0.3.5 showed it again whenever another app came to the front. Install it again over the old one.
 
 Intel Macs, and the command line on any Mac (needs Python 3.10+):
 
