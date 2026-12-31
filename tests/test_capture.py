@@ -223,6 +223,11 @@ def _fake_quartz():
     q.CGEventGetDoubleValueField = lambda ev, f: ev.get(f, 0.0)
     q.CGEventGetFlags = lambda ev: ev.get("flags", 0)
     q.CGEventGetLocation = lambda ev: SimpleNamespace(x=ev["x"], y=ev["y"])
+    q.cursor_calls = []
+    q.CGAssociateMouseAndMouseCursorPosition = lambda on: q.cursor_calls.append(("associate", bool(on)))
+    q.CGWarpMouseCursorPosition = lambda p: q.cursor_calls.append(("warp", tuple(p)))
+    q.CGDisplayHideCursor = lambda d: q.cursor_calls.append("hide")
+    q.CGDisplayShowCursor = lambda d: q.cursor_calls.append("show")
     return q
 
 
@@ -281,6 +286,19 @@ class MacTapTests(unittest.TestCase):
         self.assertIsNone(out)
         self.tap(q.kCGEventMouseMoved, fields={q.kCGMouseEventDeltaX: 7, q.kCGMouseEventDeltaY: -3})
         self.assertEqual(self.events, [{"t": "key", "k": "a", "down": True}, {"t": "move", "dx": 7, "dy": -3}])
+
+    def test_the_mac_cursor_is_hidden_while_the_pointer_is_on_another_device(self):
+        calls = self.q.cursor_calls
+        self.b.set_grab(True)
+        self.b.set_grab(True)                       # a repeated grab must not stack another hide
+        self.assertEqual(calls, [("associate", False), "hide"])
+        calls.clear()
+        self.b.set_grab(False, warp=(1439, 300))    # shown only after the warp, so it never flashes at the old edge
+        self.b.set_grab(False)                      # a repeated release must not over-show
+        self.assertEqual(calls, [("associate", True), ("warp", (1439.0, 300.0)), ("associate", True), "show"])
+        calls.clear()
+        self.b.set_grab(False)                      # never grabbed: nothing to show
+        self.assertEqual(calls, [])
 
     def test_edge_only_without_held_button(self):
         q = self.q

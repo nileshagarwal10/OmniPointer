@@ -5,6 +5,7 @@ for the terminal / Python / bundled app running OmniPointer.
 """
 from __future__ import annotations
 
+import ctypes
 import logging
 import math
 import threading
@@ -48,6 +49,29 @@ def _monitors():
         b = Q.CGDisplayBounds(d)
         out.append((int(b.origin.x), int(b.origin.y), int(b.size.width), int(b.size.height)))
     return out
+
+
+def _allow_cursor_changes_in_background() -> bool:
+    """Lets this app hide the cursor while another app is in front (OmniPointer never is).
+
+    Without the "SetsCursorInBackground" connection property macOS ignores CGDisplayHideCursor from a background
+    app, which is how Synergy and Barrier hide it too. The call is private but long-standing; if it is missing
+    the cursor just stays visible, as it did before.
+    """
+    try:
+        cg = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
+        cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+        cf.CFStringCreateWithCString.restype = ctypes.c_void_p
+        cf.CFStringCreateWithCString.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint32]
+        cg._CGSDefaultConnection.restype = ctypes.c_int
+        cg.CGSSetConnectionProperty.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p]
+        cg.CGSSetConnectionProperty.restype = ctypes.c_int
+        key = cf.CFStringCreateWithCString(None, b"SetsCursorInBackground", 0x08000100)  # kCFStringEncodingUTF8
+        conn = cg._CGSDefaultConnection()
+        return cg.CGSSetConnectionProperty(conn, conn, key, ctypes.c_void_p.in_dll(cf, "kCFBooleanTrue")) == 0
+    except Exception:
+        log.debug("can't allow cursor changes in the background", exc_info=True)
+        return False
 
 
 def _ax_trusted(prompt: bool) -> bool:
@@ -100,6 +124,7 @@ class MacBackend(Backend):
         self._mons_at = time.monotonic()
         self._edge = EdgeThrottle()
         self._pos = (0.0, 0.0)
+        self._cursor_hidden = False   # hide/show calls are counted by macOS, so ours must stay paired
         self._mods = set()
         self._last_click = (None, 0.0, (0, 0), 0)
         self._scroll_acc = [0.0, 0.0]
@@ -182,6 +207,7 @@ class MacBackend(Backend):
         self._cb = callback
         if self._thread and self._thread.is_alive():
             return
+        _allow_cursor_changes_in_background()
         self._reset_capture_state()
         ready = threading.Event()
         self._thread = threading.Thread(target=self._tap_thread, args=(ready,), name="omp-tap", daemon=True)
@@ -202,6 +228,7 @@ class MacBackend(Backend):
         if on and not self._grabbed:
             self._grabbed = True
             Q.CGAssociateMouseAndMouseCursorPosition(False)
+            self._hide_cursor(True)   # frozen at the edge it left by, it would still show beside the other device's
         elif not on:
             was = self._grabbed
             self._grabbed = False
@@ -211,6 +238,16 @@ class MacBackend(Backend):
                 Q.CGWarpMouseCursorPosition((float(warp[0]), float(warp[1])))
                 Q.CGAssociateMouseAndMouseCursorPosition(True)
                 self._edge_hold = True   # don't bounce straight back across the same edge
+            self._hide_cursor(False)     # after the warp, so it never flashes at the old edge
+
+    def _hide_cursor(self, hide):
+        if hide == self._cursor_hidden:
+            return
+        self._cursor_hidden = hide
+        try:
+            (Q.CGDisplayHideCursor if hide else Q.CGDisplayShowCursor)(Q.CGMainDisplayID())
+        except Exception:
+            log.exception("cursor %s", "hide" if hide else "show")
 
     def _tap_thread(self, ready):
         types = list(_MOVE_TYPES) + list(_BTN_TYPES) + [
